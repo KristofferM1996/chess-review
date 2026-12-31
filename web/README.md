@@ -1,5 +1,7 @@
 # Chess Review — Interactive Mistake Trainer (`web/`)
 
+**[Open live app on GitHub Pages →](https://kristofferm1996.github.io/chess-review/)**
+
 A lightweight **React 19 + strict TypeScript + Vite** chess practice app built on top of Stockfish 19 diagnostic positions exported from SQL Server / Azure SQL.
 
 ## Highlights

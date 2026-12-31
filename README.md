@@ -1,5 +1,6 @@
 # Chess Review
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Mistake%20Trainer-1B365D?logo=githubpages&logoColor=white)](https://kristofferm1996.github.io/chess-review/)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![SQL Server & Azure SQL](https://img.shields.io/badge/T--SQL-SQL%20Server%20%2F%20Azure%20SQL-CC2927)
 ![Azure Functions](https://img.shields.io/badge/Azure-Functions%20%2B%20Key%20Vault%20%2B%20Bicep-0078D4)
@@ -11,7 +12,7 @@
 
 An end-to-end **data integration, cloud automation, BI analytics, and interactive web** project: incrementally sync chess history from the Chess.com Published Data API into SQL Server / Azure SQL, pinpoint the first decisive mistake in lost games with Stockfish 19, publish annotated chapters to a private Lichess study with zero duplicates, reconcile both systems after every run, analyze 13 years of play in a Git-tracked Power BI Project (`.pbip`), and drill real game mistakes on an interactive React + TypeScript chessboard.
 
-**Quick jump:** [Architecture](#architecture-at-a-glance) · [Power BI Report](#power-bi-report-what-can-8696-games-teach-me-about-my-chess) · [Interactive Mistake Trainer](#interactive-mistake-trainer-milestone-5--react--typescript) · [Live Azure Deployment](#live-azure-deployment-milestone-3) · [Data Model](docs/data-model.md) · [Tests](#tests)
+**Quick jump:** **[Play the live Mistake Trainer →](https://kristofferm1996.github.io/chess-review/)** · [Architecture](#architecture-at-a-glance) · [Power BI Report](#power-bi-report-what-can-8696-games-teach-me-about-my-chess) · [Interactive Mistake Trainer](#interactive-mistake-trainer-milestone-5--react--typescript) · [Live Azure Deployment](#live-azure-deployment-milestone-3) · [Data Model](docs/data-model.md) · [Tests](#tests)
 
 | Verified milestone metric | Result |
 |---|---|
@@ -19,7 +20,7 @@ An end-to-end **data integration, cloud automation, BI analytics, and interactiv
 | **Stockfish 19 diagnostic sample** | `500` deterministic SHA-256 stratified losses (`depth = 12`, `±4.1 pp` at 95% CI, `100%` clock coverage) |
 | **Duplicate Lichess chapters / Reconciliation diffs** | **`0` duplicates** · **`0` discrepancies** (verified both locally and live in Azure) |
 | **Azure cloud deployment (`swedencentral`)** | Live with passwordless Managed Identity, RBAC Key Vault, SQL Free Offer `AutoPause`, and `USD 0` spend (`FreeTrial` + `spendingLimit: On`) |
-| **Interactive practice trainer (`web/`)** | `60` anonymized, `python-chess`-verified Stockfish 19 puzzles in React 19 + strict TypeScript (`~93 kB` gzipped) |
+| **Interactive practice trainer (`web/`)** | `60` anonymized, `python-chess`-verified Stockfish 19 puzzles in React 19 + strict TypeScript (`~93 kB` gzipped · [Live on GitHub Pages](https://kristofferm1996.github.io/chess-review/)) |
 | **Automated quality gates** | `96` Python offline tests + `14` Vitest UI/engine tests + `5` LocalDB/Stockfish integration tests + `ruff` + Bicep compile/lint + `0` npm audit vulnerabilities |
 
 ---
@@ -81,6 +82,8 @@ Built as a Git-friendly Power BI Project ([power-bi/chess-review.pbip](power-bi/
 ---
 
 ## Interactive mistake trainer (Milestone 5 — React & TypeScript)
+
+**[Try the live Mistake Trainer on GitHub Pages →](https://kristofferm1996.github.io/chess-review/)**
 
 Built in [`web/`](web/) using **React 19, strict TypeScript, Vite, and `chess.js`** with the same deep-navy & slate visual system as the Power BI report. Positions are exported through an explicit privacy firewall (`python -m chess_review --export-puzzles web/public/puzzles.json --limit 60`) that validates every FEN, legal move, and multi-move Stockfish continuation with `python-chess` while stripping all usernames, URLs, and PGN headers.
 
