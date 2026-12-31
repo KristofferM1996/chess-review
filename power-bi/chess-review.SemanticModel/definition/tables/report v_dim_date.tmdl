@@ -1,0 +1,129 @@
+table 'report v_dim_date'
+	lineageTag: f1726fe3-a397-46f2-917b-0d0df7ca18ff
+	dataCategory: Time
+
+	column date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 8179f981-e8fd-4def-b97b-2dc658d8db29
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column calendar_date
+		dataType: dateTime
+		isKey
+		formatString: yyyy-MM
+		lineageTag: 6f506ce9-7033-436c-b649-d1c737da3c91
+		summarizeBy: none
+		sourceColumn: calendar_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column calendar_year
+		dataType: int64
+		formatString: 0
+		lineageTag: dd51bb70-06f0-44b2-9440-483994dd02b6
+		summarizeBy: none
+		sourceColumn: calendar_year
+
+		annotation SummarizationSetBy = Automatic
+
+	column calendar_quarter
+		dataType: string
+		lineageTag: e4880c49-f6c5-4e60-be5f-e973754d217a
+		summarizeBy: none
+		sourceColumn: calendar_quarter
+
+		annotation SummarizationSetBy = Automatic
+
+	column month_number
+		dataType: int64
+		formatString: 0
+		lineageTag: 672fdfba-1c7e-4040-92e2-31afa4d7a7dd
+		summarizeBy: sum
+		sourceColumn: month_number
+
+		annotation SummarizationSetBy = Automatic
+
+	column month_name
+		dataType: string
+		lineageTag: fa6f2d09-f069-40b7-9c30-0bfcd617199d
+		summarizeBy: none
+		sourceColumn: month_name
+		sortByColumn: month_number
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column year_month
+		dataType: string
+		lineageTag: a552be66-c345-439a-9c86-b4d59d5f7109
+		summarizeBy: none
+		sourceColumn: year_month
+		sortByColumn: year_month_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column year_month_sort
+		dataType: int64
+		formatString: 0
+		lineageTag: f21e8a78-4f2f-4a46-8ad2-24f8da700d95
+		summarizeBy: sum
+		sourceColumn: year_month_sort
+
+		annotation SummarizationSetBy = Automatic
+
+	column iso_week
+		dataType: int64
+		formatString: 0
+		lineageTag: 9591a606-bc01-4508-8300-d9ca8ec4fdd2
+		summarizeBy: sum
+		sourceColumn: iso_week
+
+		annotation SummarizationSetBy = Automatic
+
+	column weekday_number
+		dataType: int64
+		formatString: 0
+		lineageTag: 2cd63962-5dc1-469d-b485-16788a64c17b
+		summarizeBy: sum
+		sourceColumn: weekday_number
+
+		annotation SummarizationSetBy = Automatic
+
+	column weekday_name
+		dataType: string
+		lineageTag: b4d8ce68-c3df-4497-ae66-46938a9b03f4
+		summarizeBy: none
+		sourceColumn: weekday_name
+		sortByColumn: weekday_number
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_weekend
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 3904ce08-85e7-498d-a0ed-e94fe56469b6
+		summarizeBy: none
+		sourceColumn: is_weekend
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'report v_dim_date' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(localdb)\MSSQLLocalDB", "ChessReview"),
+				    report_v_dim_date = Source{[Schema="report",Item="v_dim_date"]}[Data]
+				in
+				    report_v_dim_date
+

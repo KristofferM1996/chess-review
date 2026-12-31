@@ -1,0 +1,734 @@
+createOrReplace
+
+	ref table _Measures
+
+		measure 'Total Games (All DB)' =
+				CALCULATE (
+					COUNTROWS ( 'report v_fact_games' ),
+					REMOVEFILTERS ( 'report v_fact_games'[is_report_included] )
+				)
+			formatString: #,0
+
+		measure 'Excluded Games' =
+				CALCULATE (
+					COUNTROWS ( 'report v_fact_games' ),
+					REMOVEFILTERS ( 'report v_fact_games'[is_report_included] ),
+					'report v_fact_games'[is_report_included] = FALSE ()
+				)
+			formatString: #,0
+
+		measure Games =
+				CALCULATE (
+					COUNTROWS ( 'report v_fact_games' ),
+					'report v_fact_games'[is_report_included] = TRUE ()
+				)
+			formatString: #,0
+
+		measure 'Score %' =
+				DIVIDE (
+					CALCULATE (
+						SUM ( 'report v_fact_games'[score_points] ),
+						'report v_fact_games'[is_report_included] = TRUE ()
+					),
+					[Games]
+				)
+			formatString: 0.0%
+
+		measure 'Win %' =
+				DIVIDE (
+					CALCULATE (
+						SUM ( 'report v_fact_games'[is_win] ),
+						'report v_fact_games'[is_report_included] = TRUE ()
+					),
+					[Games]
+				)
+			formatString: 0.0%
+
+		measure 'Draw %' =
+				DIVIDE (
+					CALCULATE (
+						SUM ( 'report v_fact_games'[is_draw] ),
+						'report v_fact_games'[is_report_included] = TRUE ()
+					),
+					[Games]
+				)
+			formatString: 0.0%
+
+		measure 'Loss %' =
+				DIVIDE (
+					CALCULATE (
+						SUM ( 'report v_fact_games'[is_loss] ),
+						'report v_fact_games'[is_report_included] = TRUE ()
+					),
+					[Games]
+				)
+			formatString: 0.0%
+
+		measure 'White Score %' =
+				CALCULATE (
+					[Score %],
+					'report v_fact_games'[player_color] = "White"
+				)
+			formatString: 0.0%
+
+		measure 'Black Score %' =
+				CALCULATE (
+					[Score %],
+					'report v_fact_games'[player_color] = "Black"
+				)
+			formatString: 0.0%
+
+		measure 'White - Black Gap (pp)' =
+				VAR WhiteScore = [White Score %]
+				VAR BlackScore = [Black Score %]
+				RETURN
+					IF (
+						NOT ISBLANK ( WhiteScore ) && NOT ISBLANK ( BlackScore ),
+						( WhiteScore - BlackScore ) * 100
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Avg Rating Diff' =
+				CALCULATE (
+					AVERAGE ( 'report v_fact_games'[rating_diff] ),
+					'report v_fact_games'[is_report_included] = TRUE ()
+				)
+			formatString: +0.0;-0.0;0.0
+
+		measure 'Expected Score (Elo) %' =
+				CALCULATE (
+					AVERAGEX (
+						FILTER (
+							'report v_fact_games',
+							NOT ISBLANK ( 'report v_fact_games'[rating_diff] )
+						),
+						1 / ( 1 + POWER ( 10, - 'report v_fact_games'[rating_diff] / 400 ) )
+					),
+					'report v_fact_games'[is_report_included] = TRUE ()
+				)
+			formatString: 0.0%
+
+		measure 'Score vs Expected (pp)' =
+				VAR Actual = [Score %]
+				VAR Expected = [Expected Score (Elo) %]
+				RETURN
+					IF (
+						NOT ISBLANK ( Actual ) && NOT ISBLANK ( Expected ),
+						( Actual - Expected ) * 100
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Latest Rating' =
+				IF (
+					HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
+					VAR LatestGame =
+						TOPN (
+							1,
+							CALCULATETABLE (
+								'report v_fact_games',
+								'report v_fact_games'[is_report_included] = TRUE (),
+								NOT ISBLANK ( 'report v_fact_games'[player_rating] )
+							),
+							'report v_fact_games'[end_time_oslo], DESC,
+							'report v_fact_games'[game_key], DESC
+						)
+					RETURN
+						MAXX ( LatestGame, 'report v_fact_games'[player_rating] )
+				)
+			formatString: #,0
+
+		measure 'Peak Rating' =
+				IF (
+					HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
+					CALCULATE (
+						MAX ( 'report v_fact_games'[player_rating] ),
+						'report v_fact_games'[is_report_included] = TRUE ()
+					)
+				)
+			formatString: #,0
+
+		measure 'Avg Rating' =
+				IF (
+					HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
+					CALCULATE (
+						AVERAGE ( 'report v_fact_games'[player_rating] ),
+						'report v_fact_games'[is_report_included] = TRUE ()
+					)
+				)
+			formatString: #,0
+
+		measure 'Score % (Min 50 Games)' =
+				IF ( [Games] >= 50, [Score %] )
+			formatString: 0.0%
+
+		measure 'Score vs Expected (Min 50)' =
+				IF ( [Games] >= 50, [Score vs Expected (pp)] )
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Unclassified Opening %' =
+				DIVIDE (
+					CALCULATE (
+						[Games],
+						'report v_dim_opening'[is_classified] = FALSE ()
+					),
+					[Games]
+				)
+			formatString: 0.0%
+
+		measure 'White Games' =
+				CALCULATE (
+					[Games],
+					'report v_fact_games'[player_color] = "White"
+				)
+			formatString: #,0
+
+		measure 'Black Games' =
+				CALCULATE (
+					[Games],
+					'report v_fact_games'[player_color] = "Black"
+				)
+			formatString: #,0
+
+		measure 'White Opening Games (Min 50)' =
+				SUMX (
+					VALUES ( 'report v_dim_opening'[opening_family] ),
+					VAR g =
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						)
+					RETURN
+						IF ( g >= 50, g )
+				)
+			formatString: #,0
+
+		measure 'White Opening Score % (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Score %],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'White Score vs Expected (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Score vs Expected (pp)],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Black Opening Games (Min 50)' =
+				SUMX (
+					VALUES ( 'report v_dim_opening'[opening_family] ),
+					VAR g =
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						)
+					RETURN
+						IF ( g >= 50, g )
+				)
+			formatString: #,0
+
+		measure 'Black Opening Score % (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Score %],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'Black Score vs Expected (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Score vs Expected (pp)],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Latest Rating (Card)' =
+				IF (
+					HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
+					FORMAT ( [Latest Rating], "#,0" ),
+					"Select 1 class"
+				)
+
+		measure 'Avg Rating (Monthly Trend)' =
+				IF (
+					HASONEVALUE ( 'report v_dim_time_class'[time_class] )
+						&& (
+							COUNTROWS ( ALLSELECTED ( 'report v_dim_time_class'[time_class] ) ) = 1
+								|| SELECTEDVALUE ( 'report v_dim_time_class'[time_class] ) <> "Daily"
+						),
+					VAR CurrentDate = SELECTEDVALUE ( 'report v_dim_date'[calendar_date] )
+					VAR IsAnchorDate =
+						DAY ( CurrentDate ) = 1
+							|| CurrentDate = DATE ( 2013, 11, 16 )
+					VAR TargetYearMonth = SELECTEDVALUE ( 'report v_dim_date'[year_month_sort] )
+					RETURN
+						IF (
+							IsAnchorDate && NOT ISBLANK ( TargetYearMonth ),
+							CALCULATE (
+								AVERAGE ( 'report v_fact_games'[player_rating] ),
+								'report v_fact_games'[is_report_included] = TRUE (),
+								REMOVEFILTERS ( 'report v_dim_date' ),
+								'report v_dim_date'[year_month_sort] = TargetYearMonth
+							)
+						)
+				)
+			formatString: #,0
+
+		measure 'Monthly Games (Trend)' =
+				VAR CurrentDate = SELECTEDVALUE ( 'report v_dim_date'[calendar_date] )
+				VAR IsAnchorDate =
+					DAY ( CurrentDate ) = 1
+						|| CurrentDate = DATE ( 2013, 11, 16 )
+				VAR TargetYearMonth = SELECTEDVALUE ( 'report v_dim_date'[year_month_sort] )
+				RETURN
+					IF (
+						IsAnchorDate && NOT ISBLANK ( TargetYearMonth ),
+						CALCULATE (
+							[Games],
+							REMOVEFILTERS ( 'report v_dim_date' ),
+							'report v_dim_date'[year_month_sort] = TargetYearMonth
+						)
+					)
+			formatString: #,0
+
+		measure 'White Opening Bar Color' =
+				VAR Gap = [White Score vs Expected (Min 50)]
+				RETURN
+					SWITCH (
+						TRUE (),
+						ISBLANK ( Gap ), BLANK (),
+						Gap >= 2, "#2A7B88",
+						Gap <= -2, "#B83A3A",
+						"#64748B"
+					)
+
+		measure 'Black Opening Bar Color' =
+				VAR Gap = [Black Score vs Expected (Min 50)]
+				RETURN
+					SWITCH (
+						TRUE (),
+						ISBLANK ( Gap ), BLANK (),
+						Gap >= 2, "#2A7B88",
+						Gap <= -2, "#B83A3A",
+						"#64748B"
+					)
+
+		measure 'Morning Score %' =
+				CALCULATE (
+					[Score %],
+					'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)"
+				)
+			formatString: 0.0%
+
+		measure 'Evening Score %' =
+				CALCULATE (
+					[Score %],
+					'report v_fact_games'[time_of_day_bucket] = "Evening (18-23)"
+				)
+			formatString: 0.0%
+
+		measure 'Long Session Score % (11+)' =
+				CALCULATE (
+					[Score %],
+					'report v_fact_games'[session_game_bucket] = "Game 11+"
+				)
+			formatString: 0.0%
+
+		measure 'After Loss vs Win (pp)' =
+				VAR AfterLoss =
+					CALCULATE (
+						[Score %],
+						'report v_fact_games'[previous_outcome_in_session] = "After Loss"
+					)
+				VAR AfterWin =
+					CALCULATE (
+						[Score %],
+						'report v_fact_games'[previous_outcome_in_session] = "After Win"
+					)
+				RETURN
+					IF (
+						NOT ISBLANK ( AfterLoss ) && NOT ISBLANK ( AfterWin ),
+						( AfterLoss - AfterWin ) * 100
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Net Points vs Elo' =
+				CALCULATE (
+					SUMX (
+						FILTER (
+							'report v_fact_games',
+							NOT ISBLANK ( 'report v_fact_games'[expected_score_elo] )
+						),
+						'report v_fact_games'[score_points] - 'report v_fact_games'[expected_score_elo]
+					),
+					'report v_fact_games'[is_report_included] = TRUE ()
+				)
+			formatString: +0.0;-0.0;0.0
+
+		measure 'White Elo Exp % (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Expected Score (Elo) %],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'White Net Points (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Net Points vs Elo],
+							'report v_fact_games'[player_color] = "White",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: +0.0;-0.0;0.0
+
+		measure 'Black Elo Exp % (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Expected Score (Elo) %],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'Black Net Points (Min 50)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Games],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 50
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Net Points vs Elo],
+							'report v_fact_games'[player_color] = "Black",
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: +0.0;-0.0;0.0
+
+		measure 'After Loss vs Win Elo-Adj (pp)' =
+				VAR LossAdj =
+					CALCULATE (
+						[Score vs Expected (pp)],
+						'report v_fact_games'[previous_outcome_in_session] = "After Loss"
+					)
+				VAR WinAdj =
+					CALCULATE (
+						[Score vs Expected (pp)],
+						'report v_fact_games'[previous_outcome_in_session] = "After Win"
+					)
+				RETURN
+					IF (
+						NOT ISBLANK ( LossAdj ) && NOT ISBLANK ( WinAdj ),
+						LossAdj - WinAdj
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Morning vs Evening Elo-Adj (pp)' =
+				VAR MornAdj =
+					CALCULATE (
+						[Score vs Expected (pp)],
+						'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)"
+					)
+				VAR EveAdj =
+					CALCULATE (
+						[Score vs Expected (pp)],
+						'report v_fact_games'[time_of_day_bucket] = "Evening (18-23)"
+					)
+				RETURN
+					IF (
+						NOT ISBLANK ( MornAdj ) && NOT ISBLANK ( EveAdj ),
+						MornAdj - EveAdj
+					)
+			formatString: +0.0" pp";-0.0" pp";0.0" pp"
+
+		measure 'Analyzed Losses' =
+				CALCULATE (
+					[Games],
+					'report v_fact_games'[is_analyzed] = TRUE ()
+				)
+			formatString: #,0
+
+		measure 'Mistakes Found' =
+				CALCULATE (
+					[Games],
+					'report v_fact_games'[is_analyzed] = TRUE (),
+					'report v_fact_games'[analysis_status] = "mistake_found"
+				)
+			formatString: #,0
+
+		measure 'Mistake Found %' =
+				DIVIDE ( [Mistakes Found], [Analyzed Losses] )
+			formatString: 0.0%
+
+		measure 'Blunder Share %' =
+				DIVIDE (
+					[Mistakes Found],
+					CALCULATE (
+						[Mistakes Found],
+						ALLSELECTED ( 'report v_fact_games'[mistake_phase] ),
+						ALLSELECTED ( 'report v_fact_games'[mistake_phase_sort] ),
+						ALLSELECTED ( 'report v_fact_games'[mistake_clock_bucket] ),
+						ALLSELECTED ( 'report v_fact_games'[mistake_clock_bucket_sort] )
+					)
+				)
+			formatString: 0.0%
+
+		measure 'Opening Blunder %' =
+				DIVIDE (
+					CALCULATE (
+						[Mistakes Found],
+						'report v_fact_games'[mistake_phase] = "Opening"
+					),
+					[Mistakes Found]
+				)
+			formatString: 0.0%
+
+		measure 'Middlegame Blunder %' =
+				DIVIDE (
+					CALCULATE (
+						[Mistakes Found],
+						'report v_fact_games'[mistake_phase] = "Middlegame"
+					),
+					[Mistakes Found]
+				)
+			formatString: 0.0%
+
+		measure 'Endgame Blunder %' =
+				DIVIDE (
+					CALCULATE (
+						[Mistakes Found],
+						'report v_fact_games'[mistake_phase] = "Endgame"
+					),
+					[Mistakes Found]
+				)
+			formatString: 0.0%
+
+		measure 'Avg Win-Chance Drop (pp)' =
+				CALCULATE (
+					AVERAGE ( 'report v_fact_games'[mistake_win_chance_drop] ),
+					'report v_fact_games'[is_report_included] = TRUE (),
+					'report v_fact_games'[is_analyzed] = TRUE (),
+					'report v_fact_games'[analysis_status] = "mistake_found"
+				)
+			formatString: 0.0" pp"
+
+		measure 'Avg Clock at Blunder (Text)' =
+				VAR AvgSec =
+					CALCULATE (
+						AVERAGE ( 'report v_fact_games'[mistake_clock_remaining_sec] ),
+						'report v_fact_games'[is_report_included] = TRUE (),
+						'report v_fact_games'[is_analyzed] = TRUE (),
+						'report v_fact_games'[analysis_status] = "mistake_found"
+					)
+				VAR RoundedSec = ROUND ( AvgSec, 0 )
+				VAR Mins = INT ( RoundedSec / 60 )
+				VAR Secs = MOD ( RoundedSec, 60 )
+				RETURN
+					IF (
+						NOT ISBLANK ( AvgSec ),
+						Mins & "m " & FORMAT ( Secs, "00" ) & "s"
+					)
+
+		measure 'Opening Sample Blunders (Min 10)' =
+				SUMX (
+					VALUES ( 'report v_dim_opening'[opening_family] ),
+					VAR n =
+						CALCULATE (
+							[Mistakes Found],
+							'report v_dim_opening'[is_classified] = TRUE ()
+						)
+					RETURN
+						IF ( n >= 10, n )
+				)
+			formatString: #,0
+
+		measure 'Opening Phase % (Min 10)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Mistakes Found],
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 10
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Opening Blunder %],
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'Middlegame Phase % (Min 10)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Mistakes Found],
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 10
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Middlegame Blunder %],
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'Endgame Phase % (Min 10)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Mistakes Found],
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 10
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Endgame Blunder %],
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0%
+
+		measure 'Opening Avg Win Drop (Min 10)' =
+				VAR QualifyingFamilies =
+					FILTER (
+						VALUES ( 'report v_dim_opening'[opening_family] ),
+						CALCULATE (
+							[Mistakes Found],
+							'report v_dim_opening'[is_classified] = TRUE ()
+						) >= 10
+					)
+				RETURN
+					IF (
+						NOT ISEMPTY ( QualifyingFamilies ),
+						CALCULATE (
+							[Avg Win-Chance Drop (pp)],
+							'report v_dim_opening'[is_classified] = TRUE (),
+							KEEPFILTERS ( QualifyingFamilies )
+						)
+					)
+			formatString: 0.0" pp"

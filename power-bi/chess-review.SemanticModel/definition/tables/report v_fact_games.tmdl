@@ -1,0 +1,388 @@
+table 'report v_fact_games'
+	lineageTag: 27426f65-c39c-4f41-b54e-ed14aaca7e69
+
+	column game_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 5ad76405-b32b-4c14-a811-171732e9c003
+		summarizeBy: none
+		sourceColumn: game_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 794910c0-1970-40ca-abfe-dcbf3655faae
+		summarizeBy: none
+		sourceColumn: date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column opening_key
+		dataType: int64
+		formatString: 0
+		lineageTag: f3985f5c-5595-477c-bea9-a1b7d45f55c1
+		summarizeBy: none
+		sourceColumn: opening_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column time_class_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 748fa3c6-f14d-432e-b58e-0589c15c4e5b
+		summarizeBy: none
+		sourceColumn: time_class_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_report_included
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: dead4a1a-4c0e-4de7-860a-4c6488760719
+		summarizeBy: none
+		sourceColumn: is_report_included
+
+		annotation SummarizationSetBy = Automatic
+
+	column exclusion_reason
+		dataType: string
+		lineageTag: d6264783-bff9-4c23-83d2-ca5b56ce863a
+		summarizeBy: none
+		sourceColumn: exclusion_reason
+
+		annotation SummarizationSetBy = Automatic
+
+	column rules
+		dataType: string
+		lineageTag: aff6760d-a2b4-454e-bdb7-c52bb3a9d127
+		summarizeBy: none
+		sourceColumn: rules
+
+		annotation SummarizationSetBy = Automatic
+
+	column rated
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: b1045179-a578-4174-b3bc-32771aea38a5
+		summarizeBy: none
+		sourceColumn: rated
+
+		annotation SummarizationSetBy = Automatic
+
+	column needs_review
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 54da0e5f-2178-4515-976f-a924cb2eceae
+		summarizeBy: none
+		sourceColumn: needs_review
+
+		annotation SummarizationSetBy = Automatic
+
+	column end_time_oslo
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: 2d4bf523-c226-45de-9149-d4ac386d664a
+		summarizeBy: none
+		sourceColumn: end_time_oslo
+
+		variation Variation
+			isDefault
+			relationship: 0ec22241-6d01-490c-a066-7a6af0c25889
+			defaultHierarchy: LocalDateTable_58d9dc59-d688-4d57-9115-0afbccb44360.'Date Hierarchy'
+
+		annotation SummarizationSetBy = Automatic
+
+	column local_hour
+		dataType: int64
+		formatString: 0
+		lineageTag: 10704b83-aefc-489b-b3f0-aa7115efd893
+		summarizeBy: none
+		sourceColumn: local_hour
+
+		annotation SummarizationSetBy = Automatic
+
+	column time_of_day_bucket
+		dataType: string
+		lineageTag: fd0aa860-865f-48df-8fdb-cbcd4babc746
+		summarizeBy: none
+		sourceColumn: time_of_day_bucket
+		sortByColumn: time_of_day_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column time_of_day_sort
+		dataType: int64
+		formatString: 0
+		lineageTag: 2060c2e5-a29b-4a49-900a-35720980baef
+		summarizeBy: sum
+		sourceColumn: time_of_day_sort
+
+		annotation SummarizationSetBy = Automatic
+
+	column player_color
+		dataType: string
+		lineageTag: bdc784cd-463e-4aab-b6b1-6835e110ab3e
+		summarizeBy: none
+		sourceColumn: player_color
+
+		annotation SummarizationSetBy = Automatic
+
+	column outcome
+		dataType: string
+		lineageTag: 6a8280b5-c7fd-42bb-bf3d-6b9b34dc3180
+		summarizeBy: none
+		sourceColumn: outcome
+
+		annotation SummarizationSetBy = Automatic
+
+	column score_points
+		dataType: double
+		lineageTag: c31693ed-061a-4021-b196-8f14c3ae4c9c
+		summarizeBy: sum
+		sourceColumn: score_points
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column is_win
+		dataType: int64
+		formatString: 0
+		lineageTag: ba3b0054-4e97-4229-972c-093fa45cff6b
+		summarizeBy: sum
+		sourceColumn: is_win
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_draw
+		dataType: int64
+		formatString: 0
+		lineageTag: 0f52af5f-bde3-4009-9b71-49a7153d4922
+		summarizeBy: sum
+		sourceColumn: is_draw
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_loss
+		dataType: int64
+		formatString: 0
+		lineageTag: 87ab3545-ff7e-4c7d-b78e-f7551bfa8de9
+		summarizeBy: sum
+		sourceColumn: is_loss
+
+		annotation SummarizationSetBy = Automatic
+
+	column player_rating
+		dataType: int64
+		formatString: 0
+		lineageTag: c61a8771-707d-4089-bd49-5830d2e4556d
+		summarizeBy: sum
+		sourceColumn: player_rating
+
+		annotation SummarizationSetBy = Automatic
+
+	column opponent_rating
+		dataType: int64
+		formatString: 0
+		lineageTag: b689e807-25f8-4d49-864c-eea87fbd378c
+		summarizeBy: sum
+		sourceColumn: opponent_rating
+
+		annotation SummarizationSetBy = Automatic
+
+	column rating_diff
+		dataType: int64
+		formatString: 0
+		lineageTag: e3bde40d-c78c-4ef4-b046-19dc9f218d9a
+		summarizeBy: sum
+		sourceColumn: rating_diff
+
+		annotation SummarizationSetBy = Automatic
+
+	column expected_score_elo
+		dataType: double
+		lineageTag: c459adf1-2606-4270-b21c-7353d29210b6
+		summarizeBy: sum
+		sourceColumn: expected_score_elo
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column ply_count
+		dataType: int64
+		formatString: 0
+		lineageTag: b2e3900c-181e-4886-9bdc-6f08f8f3a530
+		summarizeBy: sum
+		sourceColumn: ply_count
+
+		annotation SummarizationSetBy = Automatic
+
+	column session_id
+		dataType: int64
+		formatString: 0
+		lineageTag: 6793607b-2f24-43e8-99e7-9661d5e2e945
+		summarizeBy: sum
+		sourceColumn: session_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column game_in_session
+		dataType: int64
+		formatString: 0
+		lineageTag: 49b5e7f4-6261-4f1b-bfad-411af42eb16c
+		summarizeBy: sum
+		sourceColumn: game_in_session
+
+		annotation SummarizationSetBy = Automatic
+
+	column session_game_bucket
+		dataType: string
+		lineageTag: 6cd31f77-d0b4-45ae-9108-0a33d780c7ab
+		summarizeBy: none
+		sourceColumn: session_game_bucket
+		sortByColumn: session_game_bucket_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column session_game_bucket_sort
+		dataType: int64
+		formatString: 0
+		lineageTag: d1ab47c2-ac45-4739-9b7e-8065967774cb
+		summarizeBy: sum
+		sourceColumn: session_game_bucket_sort
+
+		annotation SummarizationSetBy = Automatic
+
+	column previous_outcome_in_session
+		dataType: string
+		lineageTag: bfb12e22-4e2c-402f-8ba5-516b86d365e8
+		summarizeBy: none
+		sourceColumn: previous_outcome_in_session
+		sortByColumn: previous_outcome_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column previous_outcome_sort
+		dataType: int64
+		formatString: 0
+		lineageTag: 7d0e6303-741e-49f1-a9af-4726091927da
+		summarizeBy: sum
+		sourceColumn: previous_outcome_sort
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_latest_in_time_class
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 687e5cbf-ecb2-4153-a743-d077f756a6b7
+		summarizeBy: none
+		sourceColumn: is_latest_in_time_class
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_analyzed
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: dd966f75-26d5-4b86-8a3e-6f04fffc2abd
+		summarizeBy: none
+		sourceColumn: is_analyzed
+
+		annotation SummarizationSetBy = Automatic
+
+	column analysis_status
+		dataType: string
+		lineageTag: c1c9cd36-bd07-4181-85d7-75179de2465a
+		summarizeBy: none
+		sourceColumn: analysis_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_phase
+		dataType: string
+		lineageTag: 18a644bf-674f-4211-a9c8-f8d409ea036f
+		summarizeBy: none
+		sourceColumn: mistake_phase
+		sortByColumn: mistake_phase_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_phase_sort
+		dataType: int64
+		formatString: 0
+		lineageTag: b1000001-0000-4000-8000-000000000001
+		summarizeBy: none
+		sourceColumn: mistake_phase_sort
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_cp_loss
+		dataType: int64
+		formatString: 0
+		lineageTag: 8af7ed7f-a15e-420d-a252-3f45ff11800c
+		summarizeBy: sum
+		sourceColumn: mistake_cp_loss
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_win_chance_drop
+		dataType: double
+		lineageTag: 6b28ec89-bf56-4345-82ad-0cd12b39d9a7
+		summarizeBy: sum
+		sourceColumn: mistake_win_chance_drop
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column mistake_clock_remaining_sec
+		dataType: double
+		lineageTag: e96fa846-cd44-40c8-b2b1-8194362e8b46
+		summarizeBy: sum
+		sourceColumn: mistake_clock_remaining_sec
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column mistake_clock_bucket
+		dataType: string
+		lineageTag: b1000002-0000-4000-8000-000000000002
+		summarizeBy: none
+		sourceColumn: mistake_clock_bucket
+		sortByColumn: mistake_clock_bucket_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_clock_bucket_sort
+		dataType: int64
+		formatString: 0
+		lineageTag: b1000003-0000-4000-8000-000000000003
+		summarizeBy: none
+		sourceColumn: mistake_clock_bucket_sort
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'report v_fact_games' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(localdb)\MSSQLLocalDB", "ChessReview"),
+				    report_v_fact_games = Source{[Schema="report",Item="v_fact_games"]}[Data]
+				in
+				    report_v_fact_games
+
+	annotation PBI_ResultType = Table
+

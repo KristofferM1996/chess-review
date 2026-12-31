@@ -1,0 +1,17 @@
+relationship 0ec22241-6d01-490c-a066-7a6af0c25889
+	joinOnDateBehavior: datePartOnly
+	fromColumn: 'report v_fact_games'.end_time_oslo
+	toColumn: LocalDateTable_58d9dc59-d688-4d57-9115-0afbccb44360.Date
+
+relationship AutoDetected_b6adbdbd-60b6-4053-9920-5c96e6ffe0ee
+	fromColumn: 'report v_fact_games'.date_key
+	toColumn: 'report v_dim_date'.date_key
+
+relationship AutoDetected_57f76b2b-a1b1-41cf-a64f-768c4e59a9e8
+	fromColumn: 'report v_fact_games'.opening_key
+	toColumn: 'report v_dim_opening'.opening_key
+
+relationship AutoDetected_214ccde9-d854-4d64-9f1f-b585f014a9ad
+	fromColumn: 'report v_fact_games'.time_class_key
+	toColumn: 'report v_dim_time_class'.time_class_key
+

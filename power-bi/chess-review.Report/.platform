@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "chess-review"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "8c7c9207-12ea-40c6-9024-26124da19718"
+  }
+}

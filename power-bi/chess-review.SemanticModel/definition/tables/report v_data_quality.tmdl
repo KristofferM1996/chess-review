@@ -1,0 +1,46 @@
+table 'report v_data_quality'
+	lineageTag: 0a4e0487-c939-4a1a-a45c-115ac365dfd1
+
+	column metric_group
+		dataType: string
+		lineageTag: 0b472ba5-42ac-4c18-adb9-828e12c4f10a
+		summarizeBy: none
+		sourceColumn: metric_group
+
+		annotation SummarizationSetBy = Automatic
+
+	column metric_label
+		dataType: string
+		lineageTag: ad557dbc-7244-4f4a-a8a0-d2d4d48b2888
+		summarizeBy: none
+		sourceColumn: metric_label
+
+		annotation SummarizationSetBy = Automatic
+
+	column game_count
+		dataType: int64
+		formatString: #,0
+		lineageTag: 01e4cefa-9a88-4f0c-b86a-7a0b734a254d
+		summarizeBy: none
+		sourceColumn: game_count
+
+		annotation SummarizationSetBy = Automatic
+
+	column share_pct
+		dataType: double
+		formatString: 0.00"%"
+		lineageTag: e5b644b8-9cb6-4564-ad72-77bb204453af
+		summarizeBy: none
+		sourceColumn: share_pct
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'report v_data_quality' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(localdb)\MSSQLLocalDB", "ChessReview"),
+				    report_v_data_quality = Source{[Schema="report",Item="v_data_quality"]}[Data]
+				in
+				    report_v_data_quality
+

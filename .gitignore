@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.env
+notes/
+output/
+tools/
+
+# Power BI local caches, scratch scripts, and binary files (keep PBIP text definitions reviewable)
+*.pbix
+*.abf
+power-bi/**/.pbi/
+power-bi/**/TMDLScripts/
+power-bi/**/localSettings.json

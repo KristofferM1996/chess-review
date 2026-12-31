@@ -1,0 +1,100 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    {
+      "ordinal": 0,
+      "scrollPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "nodes": [
+        {
+          "location": {
+            "x": 855.23339321856088,
+            "y": 223.9593358900072
+          },
+          "nodeIndex": "report v_data_quality",
+          "nodeLineageTag": "0a4e0487-c939-4a1a-a45c-115ac365dfd1",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 50,
+            "y": 273.91867178001439
+          },
+          "nodeIndex": "report v_dim_date",
+          "nodeLineageTag": "f1726fe3-a397-46f2-917b-0d0df7ca18ff",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 621.19006748149923,
+            "y": -50
+          },
+          "nodeIndex": "report v_dim_opening",
+          "nodeLineageTag": "23a04072-ab28-4380-ab2e-cc29a01e1940",
+          "size": {
+            "height": 200,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 621.23339321856076,
+            "y": 260.97307388413788
+          },
+          "nodeIndex": "report v_dim_time_class",
+          "nodeLineageTag": "b022dc00-dfbd-44cf-9d52-ff41e0dadfcd",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 334.20703345047713,
+            "y": 174.39765677804814
+          },
+          "nodeIndex": "report v_fact_games",
+          "nodeLineageTag": "27426f65-c39c-4f41-b54e-ed14aaca7e69",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1089.2333932185609,
+            "y": 259.9593358900072
+          },
+          "nodeIndex": "_Measures",
+          "nodeLineageTag": "9a234678-0ee1-4b68-9bc2-88afc6ad80bf",
+          "size": {
+            "height": 104,
+            "width": 234
+          },
+          "zIndex": 0
+        }
+      ],
+      "name": "All tables",
+      "zoomValue": 100,
+      "pinKeyFieldsToTop": false,
+      "showExtraHeaderInfo": false,
+      "hideKeyFieldsWhenCollapsed": false,
+      "tablesLocked": false
+    }
+  ],
+  "selectedDiagram": "All tables",
+  "defaultDiagram": "All tables"
+}

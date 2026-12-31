@@ -1,0 +1,209 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "20010000000000000009",
+  "position": {
+    "x": 24,
+    "y": 686,
+    "z": 1021,
+    "height": 370,
+    "width": 927,
+    "tabOrder": 1021
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "report v_dim_opening"
+                    }
+                  },
+                  "Property": "opening_family"
+                }
+              },
+              "queryRef": "report v_dim_opening.opening_family",
+              "nativeQueryRef": "opening_family",
+              "displayName": "Opening family"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "White Opening Games (Min 50)"
+                }
+              },
+              "queryRef": "_Measures.White Opening Games (Min 50)",
+              "nativeQueryRef": "White Opening Games (Min 50)",
+              "displayName": "Games"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "White Opening Score % (Min 50)"
+                }
+              },
+              "queryRef": "_Measures.White Opening Score % (Min 50)",
+              "nativeQueryRef": "White Opening Score % (Min 50)",
+              "displayName": "Score %"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "White Elo Exp % (Min 50)"
+                }
+              },
+              "queryRef": "_Measures.White Elo Exp % (Min 50)",
+              "nativeQueryRef": "White Elo Exp % (Min 50)",
+              "displayName": "Elo Exp."
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "White Score vs Expected (Min 50)"
+                }
+              },
+              "queryRef": "_Measures.White Score vs Expected (Min 50)",
+              "nativeQueryRef": "White Score vs Expected (Min 50)",
+              "displayName": "vs. Elo"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "White Net Points (Min 50)"
+                }
+              },
+              "queryRef": "_Measures.White Net Points (Min 50)",
+              "nativeQueryRef": "White Net Points (Min 50)",
+              "displayName": "Net Pts"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "_Measures"
+                  }
+                },
+                "Property": "White Net Points (Min 50)"
+              }
+            },
+            "direction": "Descending"
+          }
+        ]
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'As White — Impact table ranked by Net Points vs. Elo (min. 50 games)'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "13D"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#0F172A'"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "subTitle": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Net Pts = (Actual − Elo) × Games; Total sums only the qualifying families shown above'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#475569'"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

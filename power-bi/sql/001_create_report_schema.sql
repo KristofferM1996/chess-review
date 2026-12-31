@@ -1,0 +1,4 @@
+IF SCHEMA_ID(N'report') IS NULL
+BEGIN
+    EXEC(N'CREATE SCHEMA [report]');
+END;

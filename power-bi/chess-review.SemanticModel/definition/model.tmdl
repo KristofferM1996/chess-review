@@ -1,0 +1,26 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-US
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 1
+
+annotation PBI_QueryOrder = ["report v_data_quality","report v_dim_date","report v_dim_opening","report v_dim_time_class","report v_fact_games","_Measures"]
+
+annotation PBI_ProTooling = ["TMDLView_Desktop","DevMode"]
+
+ref table 'report v_data_quality'
+ref table 'report v_dim_date'
+ref table DateTableTemplate_fdbb2521-2735-4772-9916-078aef48281f
+ref table 'report v_dim_opening'
+ref table 'report v_dim_time_class'
+ref table 'report v_fact_games'
+ref table LocalDateTable_58d9dc59-d688-4d57-9115-0afbccb44360
+ref table _Measures
+
+ref cultureInfo en-US
+

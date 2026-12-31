@@ -1,0 +1,55 @@
+table 'report v_dim_opening'
+	lineageTag: 23a04072-ab28-4380-ab2e-cc29a01e1940
+
+	column opening_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 6f65eb2d-6190-4c3e-853f-a10170eda308
+		summarizeBy: none
+		sourceColumn: opening_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column opening_family
+		dataType: string
+		lineageTag: cdab1ff2-3ea7-4778-983b-ec671e6e74ef
+		summarizeBy: none
+		sourceColumn: opening_family
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_classified
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 60337d22-5480-4412-948b-548bf060bfca
+		summarizeBy: none
+		sourceColumn: is_classified
+
+		annotation SummarizationSetBy = Automatic
+
+	column family_rule
+		dataType: string
+		lineageTag: 98c715b7-8788-453a-8665-8b17dfe86814
+		summarizeBy: none
+		sourceColumn: family_rule
+
+		annotation SummarizationSetBy = Automatic
+
+	column sort_order
+		dataType: int64
+		formatString: 0
+		lineageTag: 8284641b-7e07-4d91-96d0-f249a4495cb5
+		summarizeBy: none
+		sourceColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'report v_dim_opening' = m
+		mode: import
+		source =
+				let
+				    Source = Sql.Database("(localdb)\MSSQLLocalDB", "ChessReview"),
+				    report_v_dim_opening = Source{[Schema="report",Item="v_dim_opening"]}[Data]
+				in
+				    report_v_dim_opening
+
