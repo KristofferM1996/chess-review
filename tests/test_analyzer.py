@@ -53,6 +53,8 @@ class ScriptedEvaluator:
 def test_winning_chance_curve_ignores_swings_inside_decided_positions() -> None:
     assert winning_chance_percent(0, None) == 50.0
     assert winning_chance_percent(10000, 3) == 100.0
+    assert winning_chance_percent(10000, 0) == 100.0
+    assert winning_chance_percent(-10000, 0) == 0.0
     assert winning_chance_percent(-10000, -2) == 0.0
     # +9.00 -> +6.50 is a 250 cp drop, but win chance stays > 91% (< 6% drop).
     assert winning_chance_percent(900, None) - winning_chance_percent(650, None) < 6.0
@@ -189,6 +191,8 @@ def test_analyze_game_catches_mate_blunder_for_black() -> None:
     assert result.eval_after_text == "#-3"
     assert result.comment_text is not None
     assert "2...g6" in result.comment_text
+    assert "allows forced mate" in result.comment_text
+    assert "100." not in result.comment_text
 
 
 def test_analyze_game_does_not_flag_when_no_single_move_crosses_threshold() -> None:
@@ -274,6 +278,9 @@ def test_build_annotated_pgn_embeds_url_comment_and_multi_move_pv_variation() ->
     nodes = list(parsed.mainline())
     mistake_node = nodes[4]
     assert "First major mistake" in mistake_node.comment
+    # Preserves original Chess.com move clock timestamps ([%clk ...]) for Lichess study display
+    assert nodes[0].clock() == 598.5
+    assert mistake_node.clock() == 552.4
     parent_before_mistake = nodes[3]
     assert len(parent_before_mistake.variations) == 2
     alt_line_moves = [m.uci() for m in parent_before_mistake.variations[1].mainline_moves()]

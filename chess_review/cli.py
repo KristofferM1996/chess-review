@@ -21,6 +21,7 @@ from chess_review.models import (
     SyncSummary,
 )
 from chess_review.publisher import reconcile_lichess_studies, run_publish
+from chess_review.puzzles import build_practice_puzzles, write_practice_puzzles_json
 from chess_review.sync import run_sync, utc_now
 
 
@@ -75,8 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--limit",
         type=int,
-        default=10,
-        help="Maximum number of lost games to analyze and/or publish in this run (default: 10).",
+        default=None,
+        help=(
+            "Maximum number of games to analyze/publish (default: 10) or puzzles to export "
+            "with --export-puzzles (default: 60)."
+        ),
     )
     parser.add_argument(
         "--stratified",
@@ -113,6 +117,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--ignore-etag",
         action="store_true",
         help="Ignore cached ETag headers and re-fetch archives from Chess.com.",
+    )
+    parser.add_argument(
+        "--export-puzzles",
+        type=Path,
+        default=None,
+        metavar="PATH",
+        help=(
+            "Export anonymized, chess-verified Stockfish mistake puzzles to JSON "
+            "for the React/TypeScript practice app and exit."
+        ),
     )
     parser.add_argument(
         "--env-file",
@@ -191,7 +205,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     _configure_logging(args.verbose)
 
-    if args.limit <= 0:
+    if args.limit is not None and args.limit <= 0:
         print("Configuration error: --limit must be a positive integer.", file=sys.stderr)
         return 1
     if args.workers <= 0:
@@ -209,6 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         or args.reconcile
         or args.analyze
         or args.publish
+        or args.export_puzzles is not None
     )
     try:
         settings = load_settings(
@@ -249,6 +264,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Database error ({safe_target}): {exc}", file=sys.stderr)
             return 1
         print(format_status_report(overview, studies))
+        return 0
+
+    if args.export_puzzles is not None:
+        assert settings.sql_connection_string is not None
+        export_limit = args.limit if args.limit is not None else 60
+        try:
+            with SqlServerRepository.connect(settings.sql_connection_string) as repo:
+                candidates = repo.get_practice_puzzle_candidates(settings.chesscom_username)
+            puzzles = build_practice_puzzles(candidates, limit=export_limit)
+            out_path = write_practice_puzzles_json(puzzles, args.export_puzzles)
+        except Exception as exc:
+            safe_target = redact_connection_string(settings.sql_connection_string)
+            print(f"Puzzle export failed ({safe_target}): {exc}", file=sys.stderr)
+            return 1
+        print(f"Exported {len(puzzles)} anonymized practice puzzles to {out_path}.")
         return 0
 
     if args.show_review:
@@ -369,6 +399,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 settings.chesscom_username
             )
 
+        run_limit = args.limit if args.limit is not None else 10
+
         if args.analyze:
             assert repo is not None
             assert settings.stockfish_path is not None
@@ -384,7 +416,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     player_username=settings.chesscom_username,
                     depth=effective_depth,
                     blunder_threshold_cp=settings.blunder_threshold_cp,
-                    limit=args.limit,
+                    limit=run_limit,
                     workers=args.workers,
                     game_url=args.game_url,
                     stratified=args.stratified,
@@ -401,7 +433,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         player_username=settings.chesscom_username,
                         depth=effective_depth,
                         blunder_threshold_cp=settings.blunder_threshold_cp,
-                        limit=args.limit,
+                        limit=run_limit,
                         game_url=args.game_url,
                         stratified=args.stratified,
                         dry_run=args.dry_run,
@@ -426,7 +458,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     client=lichess_client,
                     player_username=settings.chesscom_username,
                     study_ids=settings.lichess_study_ids,
-                    limit=args.limit,
+                    limit=run_limit,
                     game_url=args.game_url,
                     dry_run=args.dry_run,
                     max_retries=settings.max_retries,

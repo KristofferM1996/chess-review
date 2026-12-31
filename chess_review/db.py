@@ -22,6 +22,7 @@ from chess_review.models import (
     PendingAnalysisGame,
     PendingUploadGame,
     PlayerGameCounts,
+    PracticePuzzleCandidate,
     ReviewGameRow,
     ReviewReasonCount,
     SendingUploadRecord,
@@ -171,6 +172,10 @@ class GameRepository(Protocol):
 
     def get_sending_uploads(self, player_username: str) -> list[SendingUploadRecord]: ...
 
+    def get_practice_puzzle_candidates(
+        self, player_username: str
+    ) -> list[PracticePuzzleCandidate]: ...
+
 
 def _parse_connection_parts(connection_string: str) -> list[tuple[str, str]]:
     parts: list[tuple[str, str]] = []
@@ -274,25 +279,63 @@ def _acquire_app_service_msi_token(
     identity_header: str,
     resource: str = AZURE_SQL_RESOURCE,
     timeout_seconds: float = 15.0,
+    max_attempts: int = 3,
+    retry_wait_seconds: float = 2.0,
 ) -> str:
     """Acquire an Entra ID token from the Azure Functions Managed Identity endpoint."""
-    response = httpx.get(
-        identity_endpoint,
-        params={"api-version": "2019-08-01", "resource": resource},
-        headers={"X-IDENTITY-HEADER": identity_header},
-        timeout=timeout_seconds,
-    )
-    response.raise_for_status()
-    payload = response.json()
-    token = payload.get("access_token")
-    if not isinstance(token, str) or not token.strip():
-        raise RuntimeError("Managed Identity endpoint response did not include an access_token.")
-    return token
+    attempts = max(1, max_attempts)
+    for attempt in range(1, attempts + 1):
+        try:
+            response = httpx.get(
+                identity_endpoint,
+                params={"api-version": "2019-08-01", "resource": resource},
+                headers={"X-IDENTITY-HEADER": identity_header},
+                timeout=timeout_seconds,
+            )
+            if response.status_code in {429, 500, 502, 503, 504} and attempt < attempts:
+                logger.warning(
+                    "Transient HTTP %d from Managed Identity endpoint (attempt %d/%d). Retrying.",
+                    response.status_code,
+                    attempt,
+                    attempts,
+                )
+                time.sleep(retry_wait_seconds * attempt)
+                continue
+            response.raise_for_status()
+            payload = response.json()
+            token = payload.get("access_token")
+            if not isinstance(token, str) or not token.strip():
+                raise RuntimeError(
+                    "Managed Identity endpoint response did not include an access_token."
+                )
+            return token
+        except httpx.TransportError as exc:
+            if attempt < attempts:
+                logger.warning(
+                    "Transient error contacting Managed Identity endpoint (attempt %d/%d): %s.",
+                    attempt,
+                    attempts,
+                    exc,
+                )
+                time.sleep(retry_wait_seconds * attempt)
+                continue
+            raise
+    raise RuntimeError("Unreachable Managed Identity token loop exit.")
 
 
 def _is_transient_azure_sql_wakeup_error(exc: Exception) -> bool:
     msg = str(exc).lower()
-    markers = ("40613", "40197", "40501", "not currently available", "login timeout", "hyt00")
+    markers = (
+        "40613",
+        "40197",
+        "40501",
+        "not currently available",
+        "login timeout",
+        "timeout error [258]",
+        "tcp provider: timeout",
+        "timeout expired",
+        "hyt00",
+    )
     return any(marker in msg for marker in markers)
 
 
@@ -991,6 +1034,41 @@ class SqlServerRepository:
                 attempt_count=int(row[2]),
                 last_attempt_at_utc=row[3],
                 last_error=str(row[4]) if row[4] is not None else None,
+            )
+            for row in rows
+        ]
+
+    def get_practice_puzzle_candidates(self, player_username: str) -> list[PracticePuzzleCandidate]:
+        sql = load_sql("queries/export_practice_puzzles.sql")
+        cursor = self._conn.cursor()
+        try:
+            cursor.execute(sql, (player_username,))
+            rows = cursor.fetchall()
+        finally:
+            cursor.close()
+
+        return [
+            PracticePuzzleCandidate(
+                game_url=str(row[0]),
+                player_color=str(row[1]),
+                time_class=str(row[2]) if row[2] is not None else None,
+                opening_family=str(row[3]),
+                game_phase=str(row[4]) if row[4] is not None else None,
+                mistake_ply=int(row[5]),
+                mistake_move_number=int(row[6]),
+                mistake_san=str(row[7]),
+                mistake_uci=str(row[8]),
+                best_move_san=str(row[9]),
+                best_move_uci=str(row[10]),
+                best_line_san=str(row[11]) if row[11] is not None else None,
+                best_line_uci=str(row[12]) if row[12] is not None else None,
+                eval_before_text=str(row[13]) if row[13] is not None else None,
+                eval_after_text=str(row[14]) if row[14] is not None else None,
+                cp_loss=int(row[15]) if row[15] is not None else None,
+                win_chance_drop=float(row[16]) if row[16] is not None else None,
+                clock_remaining_seconds=float(row[17]) if row[17] is not None else None,
+                mistake_fen=str(row[18]),
+                pgn=str(row[19]) if row[19] is not None else None,
             )
             for row in rows
         ]

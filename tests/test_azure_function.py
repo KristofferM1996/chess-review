@@ -439,4 +439,38 @@ def test_azure_sql_msi_token_helpers_and_wakeup_detection() -> None:
     assert len(encoded) == 4 + len("abc".encode("utf-16-le"))
 
     assert _is_transient_azure_sql_wakeup_error(RuntimeError("Error 40613 database paused")) is True
+    assert (
+        _is_transient_azure_sql_wakeup_error(
+            RuntimeError("DDBC Error: [Microsoft]TCP Provider: Timeout error [258].")
+        )
+        is True
+    )
     assert _is_transient_azure_sql_wakeup_error(RuntimeError("Syntax error")) is False
+
+
+def test_acquire_app_service_msi_token_retries_transient_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from chess_review.db import _acquire_app_service_msi_token
+
+    calls = 0
+
+    def fake_get(url: str, *, params: dict[str, str], headers: dict[str, str], timeout: float):
+        nonlocal calls
+        calls += 1
+        req = httpx.Request("GET", url, params=params, headers=headers)
+        if calls == 1:
+            return httpx.Response(503, request=req, text="Service Unavailable")
+        return httpx.Response(200, request=req, json={"access_token": "tok_test_123"})
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    token = _acquire_app_service_msi_token(
+        identity_endpoint="http://127.0.0.1:42356/msi/token",
+        identity_header="hdr",
+        max_attempts=3,
+        retry_wait_seconds=0.0,
+    )
+    assert token == "tok_test_123"
+    assert calls == 2

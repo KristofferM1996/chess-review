@@ -160,7 +160,7 @@ def winning_chance_percent(score_cp: int, mate_in: int | None) -> float:
     completely won (+9 -> +6.5) or lost (-6 -> -9) position are not mislabeled as blunders.
     """
     if mate_in is not None:
-        return 100.0 if mate_in > 0 else 0.0
+        return 100.0 if (mate_in > 0 or (mate_in == 0 and score_cp > 0)) else 0.0
     clamped = max(-1000, min(1000, score_cp))
     return 50.0 + 50.0 * (2.0 / (1.0 + math.exp(WIN_CHANCE_MULTIPLIER * clamped)) - 1.0)
 
@@ -272,10 +272,15 @@ def _build_mistake_comment(
     clock_remaining_seconds: float | None,
 ) -> str:
     better_text = best_line_san if best_line_san else best_move_san
+    if eval_after_text.startswith("#-"):
+        loss_detail = f"allows forced mate, -{win_chance_drop:.1f}% win chance"
+    elif eval_before_text.startswith("#") and not eval_before_text.startswith("#-"):
+        loss_detail = f"missed forced mate, -{win_chance_drop:.1f}% win chance"
+    else:
+        loss_detail = f"loss: {cp_loss / 100:.2f} pawns, -{win_chance_drop:.1f}% win chance"
     parts = [
         f"First major mistake ({game_phase}): {move_label} drops evaluation from "
-        f"{eval_before_text} to {eval_after_text} "
-        f"(loss: {cp_loss / 100:.2f} pawns, -{win_chance_drop:.1f}% win chance).",
+        f"{eval_before_text} to {eval_after_text} ({loss_detail}).",
         f"Better: {better_text}.",
     ]
     if clock_remaining_seconds is not None:
@@ -538,7 +543,8 @@ def build_annotated_pgn(
 
     board = source_game.board()
     current_node: chess.pgn.GameNode = clean_game
-    for ply, move in enumerate(source_game.mainline_moves(), start=1):
+    for ply, source_node in enumerate(source_game.mainline(), start=1):
+        move = source_node.move
         parent_node = current_node
         next_node = parent_node.add_variation(move)
         if ply == mistake_ply:
@@ -559,6 +565,9 @@ def build_annotated_pgn(
                     if idx == 0:
                         var_node.comment = f"Better line starting with {best_move_san}"
                     sim_board.push(alt_move)
+        source_clock = source_node.clock()
+        if source_clock is not None:
+            next_node.set_clock(source_clock)
         board.push(move)
         current_node = next_node
 

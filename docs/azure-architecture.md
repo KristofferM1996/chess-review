@@ -115,7 +115,7 @@ az functionapp deployment source config-zip `
 ```
 
 ### Runtime Notes Verified in Production
-- **Linux Managed Identity token acquisition (`chess_review/db.py`):** Azure Functions on Linux exposes Managed Identity via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` rather than VM IMDS (`169.254.169.254`). `SqlServerRepository.connect()` fetches an Entra ID token from `IDENTITY_ENDPOINT` for `https://database.windows.net/` and passes it via `SQL_COPT_SS_ACCESS_TOKEN (1256)` to `mssql-python`, with automatic retries on transient `40613` Serverless auto-pause wakeups.
+- **Linux Managed Identity token acquisition (`chess_review/db.py`):** Azure Functions on Linux exposes Managed Identity via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` rather than VM IMDS (`169.254.169.254`). `SqlServerRepository.connect()` fetches an Entra ID token from `IDENTITY_ENDPOINT` (with transient retries) for `https://database.windows.net/` and passes it via `SQL_COPT_SS_ACCESS_TOKEN (1256)` to `mssql-python`, with automatic retries on transient `40613` and `TCP Provider: Timeout error [258]` Serverless auto-pause wakeups.
 - **Portable Stockfish binary:** Bundling `stockfish-linux-x86-64-universal` under `bin/stockfish` avoids CPU instruction mismatch (`SIGILL`) across Azure Functions Linux host hardware.
 
 ---

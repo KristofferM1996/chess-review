@@ -14,3 +14,7 @@ tools/
 power-bi/**/.pbi/
 power-bi/**/TMDLScripts/
 power-bi/**/localSettings.json
+
+# Milestone 5 React/TypeScript web app build artifacts
+web/node_modules/
+web/dist/

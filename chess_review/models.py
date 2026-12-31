@@ -242,6 +242,30 @@ class SendingUploadRecord:
 
 
 @dataclass(frozen=True)
+class PracticePuzzleCandidate:
+    game_url: str
+    player_color: str
+    time_class: str | None
+    opening_family: str
+    game_phase: str | None
+    mistake_ply: int
+    mistake_move_number: int
+    mistake_san: str
+    mistake_uci: str
+    best_move_san: str
+    best_move_uci: str
+    best_line_san: str | None
+    best_line_uci: str | None
+    eval_before_text: str | None
+    eval_after_text: str | None
+    cp_loss: int | None
+    win_chance_drop: float | None
+    clock_remaining_seconds: float | None
+    mistake_fen: str
+    pgn: str | None
+
+
+@dataclass(frozen=True)
 class StatusOverview:
     total_games: int
     total_losses: int

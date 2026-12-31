@@ -469,6 +469,7 @@ def test_docs_er_diagrams_and_markdown_links_stay_in_sync() -> None:
 
     md_paths = [
         repo_root / "README.md",
+        repo_root / "web" / "README.md",
         repo_root / "docs" / "data-model.md",
         repo_root / "docs" / "azure-architecture.md",
         repo_root / "power-bi" / "Oppskrift.md",

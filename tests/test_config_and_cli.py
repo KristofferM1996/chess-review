@@ -192,3 +192,17 @@ def test_format_status_report_shows_counts_and_full_study() -> None:
     assert "total games:           100" in report
     assert "mistakes found:      8" in report
     assert "Study001 (Chess Review #1): 64/64 chapters [FULL]" in report
+
+
+def test_cli_rejects_non_positive_limit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("CHESSCOM_USERNAME=alice_chess\n", encoding="utf-8")
+    monkeypatch.delenv("CHESSCOM_USERNAME", raising=False)
+
+    code = cli.main(["--dry-run", "--limit", "0", "--env-file", str(env_file)])
+    assert code == 1
+    assert "--limit must be a positive integer" in capsys.readouterr().err
