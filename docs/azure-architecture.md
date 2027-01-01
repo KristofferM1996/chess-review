@@ -1,4 +1,4 @@
-# Azure Architecture, Stockfish Options, and Cost Estimate (Milestone 3)
+# Azure Architecture, Stockfish Options, and Cost Estimate
 
 This document describes the Azure deployment design for `chess-review` using only the services requested in the specification:
 
