@@ -82,7 +82,7 @@ The code is in [`web/`](../web/). The positions are exported without usernames, 
 |---|---|
 | [`chess_review/`](../chess_review/) | The Python program |
 | [`sql/`](../sql/) | Database tables, views and queries |
-| [`power-bi/`](../power-bi/) | The report, its SQL views and DAX measures, and [my build notes in Norwegian](../power-bi/Oppskrift.md) |
+| [`power-bi/`](../power-bi/) | The report, its SQL views and DAX measures, and [a guide to building it](../power-bi/BUILD.md) |
 | [`infra/`](../infra/) | Bicep templates for Azure |
 | [`azure_function/`](../azure_function/) | The daily run in Azure |
 | [`web/`](../web/) | The practice page |

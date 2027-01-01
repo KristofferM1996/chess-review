@@ -75,9 +75,9 @@ def test_power_bi_theme_dax_and_recipe_are_valid_and_contain_no_local_paths() ->
         assert required_measure in dax_text
     assert "HASONEVALUE" in dax_text
 
-    recipe_text = (pbi_root / "Oppskrift.md").read_text(encoding="utf-8")
+    recipe_text = (pbi_root / "BUILD.md").read_text(encoding="utf-8")
     assert "C:\\Users\\" not in recipe_text
-    assert "Økt 1" in recipe_text
+    assert "Part 1" in recipe_text
     assert "PBIP" in recipe_text
 
 
@@ -472,7 +472,7 @@ def test_docs_er_diagrams_and_markdown_links_stay_in_sync() -> None:
         repo_root / "web" / "README.md",
         repo_root / "docs" / "data-model.md",
         repo_root / "docs" / "azure-architecture.md",
-        repo_root / "power-bi" / "Oppskrift.md",
+        repo_root / "power-bi" / "BUILD.md",
     ]
     for md_path in md_paths:
         text = md_path.read_text(encoding="utf-8")
