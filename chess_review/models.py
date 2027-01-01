@@ -6,6 +6,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+# Increase this when analyze_game() changes what counts as a major mistake.
+# `--analyze --reanalyze` then finds the games that were analyzed with the old definition.
+ANALYSIS_VERSION = 1
+
 
 @dataclass(frozen=True)
 class ArchiveRef:
@@ -64,6 +68,7 @@ class ParsedGame:
     pgn: str | None
     needs_review: bool
     review_reason: str | None
+    start_time_utc: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +147,17 @@ class GameAnalysisResult:
     comment_text: str | None
     analysis_note: str | None
     analyzed_at_utc: datetime
+    analysis_version: int = ANALYSIS_VERSION
+
+
+@dataclass(frozen=True)
+class AnalysisSettings:
+    """What an analysis was made with. Used to find analyses that should be made again."""
+
+    engine_name: str
+    depth: int
+    blunder_threshold_cp: int
+    version: int = ANALYSIS_VERSION
 
 
 @dataclass(frozen=True)
@@ -279,6 +295,19 @@ class StatusOverview:
     uploads_study_full: int
     uploads_needs_review: int
     pending_upload: int
+    analyses_needs_review: int = 0
+
+
+@dataclass(frozen=True)
+class LastRun:
+    started_at_utc: datetime
+    status: str
+    duration_seconds: int | None
+    max_gb_seconds: float | None
+    analyses_failed: int | None
+    pending_analysis: int | None
+    pending_upload: int | None
+    error_message: str | None
 
 
 @dataclass(frozen=True)
@@ -404,12 +433,12 @@ class SyncSummary:
 
         if self.dry_run and self.dry_run_upload_previews:
             lines.append(f"Preview of Lichess study uploads ({len(self.dry_run_upload_previews)}):")
-            for item in self.dry_run_upload_previews:
-                target = item.target_study_id or "none"
+            for preview in self.dry_run_upload_previews:
+                target = preview.target_study_id or "none"
                 lines.append(
-                    f"  - [{item.status_note}] study={target} | {item.chapter_name} | "
-                    f"{item.game_url}"
+                    f"  - [{preview.status_note}] study={target} | {preview.chapter_name} | "
+                    f"{preview.game_url}"
                 )
-                lines.append(f"      comment: {item.comment_text}")
+                lines.append(f"      comment: {preview.comment_text}")
 
         return "\n".join(lines)

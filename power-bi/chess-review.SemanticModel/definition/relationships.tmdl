@@ -1,8 +1,3 @@
-relationship 0ec22241-6d01-490c-a066-7a6af0c25889
-	joinOnDateBehavior: datePartOnly
-	fromColumn: 'report v_fact_games'.end_time_oslo
-	toColumn: LocalDateTable_58d9dc59-d688-4d57-9115-0afbccb44360.Date
-
 relationship AutoDetected_b6adbdbd-60b6-4053-9920-5c96e6ffe0ee
 	fromColumn: 'report v_fact_games'.date_key
 	toColumn: 'report v_dim_date'.date_key

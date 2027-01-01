@@ -14,12 +14,21 @@ export function PuzzleQueue({
   progress,
   onSelect,
 }: PuzzleQueueProps): ReactElement {
+  const listRef = useRef<HTMLUListElement | null>(null);
   const activeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    const el = activeButtonRef.current;
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ block: "nearest" });
+    // scrollIntoView would also scroll the page, and hide the board on a phone.
+    const list = listRef.current;
+    const item = activeButtonRef.current?.getBoundingClientRect();
+    if (!list || !item) {
+      return;
+    }
+    const view = list.getBoundingClientRect();
+    if (item.top < view.top) {
+      list.scrollTop -= view.top - item.top;
+    } else if (item.bottom > view.bottom) {
+      list.scrollTop += item.bottom - view.bottom;
     }
   }, [activeId]);
 
@@ -29,7 +38,7 @@ export function PuzzleQueue({
         <h2>Puzzle queue</h2>
         <span className="queue-sub">Click any position to jump directly</span>
       </div>
-      <ul className="puzzle-queue">
+      <ul className="puzzle-queue" ref={listRef}>
         {puzzles.map((p, idx) => {
           const entry = progress[p.id];
           const isActive = p.id === activeId;

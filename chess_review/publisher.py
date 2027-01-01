@@ -15,6 +15,7 @@ from chess_review.lichess_client import (
     MIN_RATE_LIMIT_WAIT_SECONDS,
     LichessChapter,
     LichessClient,
+    LichessEmptyImportError,
     LichessPermanentError,
     LichessStudyFullError,
     LichessTransientError,
@@ -253,9 +254,21 @@ def _upload_single_game(
                     study_became_full = True
                     break
 
-                if attempt >= total_attempts:
+                if attempt < total_attempts:
+                    continue
+                if not isinstance(exc, LichessEmptyImportError):
                     raise
-                continue
+                # The study has room, so this is about the game. Do not let it block the rest.
+                repo.mark_upload_status(
+                    game_url=game.game_url,
+                    upload_status="needs_review",
+                    study_id=target_study_id,
+                    chapter_name=chapter_name,
+                    attempt_at=clock(),
+                    last_error=str(exc),
+                )
+                summary.games_flagged_needs_review += 1
+                return
             except LichessPermanentError as exc:
                 if exc.status_code == 400:
                     repo.mark_upload_status(
@@ -322,9 +335,15 @@ def reconcile_lichess_studies(
     *,
     persist_study_counts: bool = True,
     known_full_studies: set[str] | None = None,
+    fresh_snapshots: dict[str, StudySnapshot] | None = None,
     clock: Callable[[], datetime] = _utc_now,
 ) -> list[str]:
-    """Compare dbo.lichess_uploads against live Lichess studies and return discrepancies."""
+    """Compare dbo.lichess_uploads against live Lichess studies and return discrepancies.
+
+    Studies in `fresh_snapshots` were read in this run and not changed since, so they are
+    not fetched again.
+    """
+    fresh_snapshots = fresh_snapshots or {}
     discrepancies: list[str] = []
     sent_records = repo.get_sent_uploads(player_username)
     sending_records = repo.get_sending_uploads(player_username)
@@ -338,7 +357,7 @@ def reconcile_lichess_studies(
     chapters_by_study_url: dict[tuple[str, str], list[LichessChapter]] = {}
 
     for study_id in all_study_ids:
-        snapshot = client.export_study(study_id)
+        snapshot = fresh_snapshots.get(study_id) or client.export_study(study_id)
         if persist_study_counts:
             _persist_snapshot_state(
                 repo,
@@ -484,6 +503,7 @@ def run_publish(
         return summary
 
     assert client is not None
+    before_upload = dict(snapshots)
     for game in pending:
         _upload_single_game(
             repo=repo,
@@ -505,6 +525,10 @@ def run_publish(
         player_username=normalized_player,
         study_ids=study_ids,
         known_full_studies=full_studies,
+        # Uploading replaces the snapshot, so an unchanged one means nothing was sent there.
+        fresh_snapshots={
+            sid: snap for sid, snap in snapshots.items() if snap is before_upload[sid]
+        },
         clock=clock,
     )
     return summary

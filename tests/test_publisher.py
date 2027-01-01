@@ -175,6 +175,7 @@ class StatefulFakeLichessServer:
         always_fail_post: bool = False,
         rate_limit_on_post: int | None = None,
         return_200_empty_for_study: str | None = None,
+        empty_response_for_game: str | None = None,
     ) -> None:
         self.studies: dict[str, list[dict[str, str]]] = {
             sid: list(chapters) for sid, chapters in initial_studies.items()
@@ -184,6 +185,7 @@ class StatefulFakeLichessServer:
         self.always_fail_post = always_fail_post
         self.rate_limit_on_post = rate_limit_on_post
         self.return_200_empty_for_study = return_200_empty_for_study
+        self.empty_response_for_game = empty_response_for_game
         self.post_count = 0
         self.get_count = 0
         self._next_id = 100
@@ -239,6 +241,8 @@ class StatefulFakeLichessServer:
             parsed = chess.pgn.read_game(io.StringIO(pgn))
             urls = extract_chesscom_urls(parsed) if parsed is not None else ()
             source_url = urls[0] if urls else ""
+            if self.empty_response_for_game and self.empty_response_for_game in source_url:
+                return httpx.Response(200, json={"chapters": [], "error": None})
 
             self._next_id += 1
             chapter_id = f"Ch{self._next_id:06d}"
@@ -665,3 +669,46 @@ def test_reconcile_detects_missing_untracked_stale_id_and_duplicate_chapters() -
     assert any("400001" in msg and "no matching chapter" in msg for msg in discrepancies)
     assert any("400003" in msg and "does not mark it as sent" in msg for msg in discrepancies)
     assert any("Chapter ID mismatch" in msg and "400004" in msg for msg in discrepancies)
+
+
+def test_unexplained_empty_response_does_not_mark_the_study_full_or_block_other_games() -> None:
+    bad = _make_pending_upload("https://www.chess.com/game/live/300091")
+    good = _make_pending_upload("https://www.chess.com/game/live/300092")
+    repo = FakePublishRepository([bad, good])
+    server = StatefulFakeLichessServer({"Study001": []}, empty_response_for_game="300091")
+
+    with LichessClient(
+        "lip_fake_token",
+        transport=httpx.MockTransport(server.handler),
+        sleep_fn=lambda _: None,
+    ) as client:
+        summary = run_publish(
+            repo=repo,  # type: ignore[arg-type]
+            client=client,
+            player_username="alice_chess",
+            study_ids=("Study001",),
+            sleep_fn=lambda _: None,
+        )
+
+    assert repo.uploads[bad.game_url]["status"] == "needs_review"
+    assert repo.uploads[good.game_url]["status"] == "sent"
+    assert summary.games_skipped_study_full == 0
+    assert repo.studies["Study001"].is_full is False
+    assert repo.studies["Study001"].chapter_count == 1
+
+
+def test_study_is_read_once_when_nothing_is_uploaded() -> None:
+    repo = FakePublishRepository([])
+    server = StatefulFakeLichessServer({"Study001": []})
+    with LichessClient(
+        "lip_fake_token",
+        transport=httpx.MockTransport(server.handler),
+        sleep_fn=lambda _: None,
+    ) as client:
+        run_publish(
+            repo=repo,  # type: ignore[arg-type]
+            client=client,
+            player_username="alice_chess",
+            study_ids=("Study001",),
+        )
+    assert server.get_count == 1

@@ -3,37 +3,49 @@ table 'report v_fact_games'
 
 	column game_key
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: 5ad76405-b32b-4c14-a811-171732e9c003
 		summarizeBy: none
 		sourceColumn: game_key
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column date_key
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: 794910c0-1970-40ca-abfe-dcbf3655faae
 		summarizeBy: none
 		sourceColumn: date_key
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column opening_key
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: f3985f5c-5595-477c-bea9-a1b7d45f55c1
 		summarizeBy: none
 		sourceColumn: opening_key
 
+		changedProperty = IsHidden
+
 		annotation SummarizationSetBy = Automatic
 
 	column time_class_key
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: 748fa3c6-f14d-432e-b58e-0589c15c4e5b
 		summarizeBy: none
 		sourceColumn: time_class_key
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -87,11 +99,6 @@ table 'report v_fact_games'
 		summarizeBy: none
 		sourceColumn: end_time_oslo
 
-		variation Variation
-			isDefault
-			relationship: 0ec22241-6d01-490c-a066-7a6af0c25889
-			defaultHierarchy: LocalDateTable_58d9dc59-d688-4d57-9115-0afbccb44360.'Date Hierarchy'
-
 		annotation SummarizationSetBy = Automatic
 
 	column local_hour
@@ -116,12 +123,15 @@ table 'report v_fact_games'
 
 	column time_of_day_sort
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: 2060c2e5-a29b-4a49-900a-35720980baef
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: time_of_day_sort
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = User
 
 	column player_color
 		dataType: string
@@ -180,36 +190,36 @@ table 'report v_fact_games'
 		dataType: int64
 		formatString: 0
 		lineageTag: c61a8771-707d-4089-bd49-5830d2e4556d
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: player_rating
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 	column opponent_rating
 		dataType: int64
 		formatString: 0
 		lineageTag: b689e807-25f8-4d49-864c-eea87fbd378c
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: opponent_rating
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 	column rating_diff
 		dataType: int64
 		formatString: 0
 		lineageTag: e3bde40d-c78c-4ef4-b046-19dc9f218d9a
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: rating_diff
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 	column expected_score_elo
 		dataType: double
 		lineageTag: c459adf1-2606-4270-b21c-7353d29210b6
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: expected_score_elo
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
@@ -217,28 +227,31 @@ table 'report v_fact_games'
 		dataType: int64
 		formatString: 0
 		lineageTag: b2e3900c-181e-4886-9bdc-6f08f8f3a530
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: ply_count
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 	column session_id
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: 6793607b-2f24-43e8-99e7-9661d5e2e945
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: session_id
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = User
 
 	column game_in_session
 		dataType: int64
 		formatString: 0
 		lineageTag: 49b5e7f4-6261-4f1b-bfad-411af42eb16c
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: game_in_session
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 	column session_game_bucket
 		dataType: string
@@ -253,12 +266,15 @@ table 'report v_fact_games'
 
 	column session_game_bucket_sort
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: d1ab47c2-ac45-4739-9b7e-8065967774cb
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: session_game_bucket_sort
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = User
 
 	column previous_outcome_in_session
 		dataType: string
@@ -273,12 +289,15 @@ table 'report v_fact_games'
 
 	column previous_outcome_sort
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: 7d0e6303-741e-49f1-a9af-4726091927da
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: previous_outcome_sort
 
-		annotation SummarizationSetBy = Automatic
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = User
 
 	column is_latest_in_time_class
 		dataType: boolean
@@ -319,10 +338,13 @@ table 'report v_fact_games'
 
 	column mistake_phase_sort
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: b1000001-0000-4000-8000-000000000001
 		summarizeBy: none
 		sourceColumn: mistake_phase_sort
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -330,28 +352,28 @@ table 'report v_fact_games'
 		dataType: int64
 		formatString: 0
 		lineageTag: 8af7ed7f-a15e-420d-a252-3f45ff11800c
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: mistake_cp_loss
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 	column mistake_win_chance_drop
 		dataType: double
 		lineageTag: 6b28ec89-bf56-4345-82ad-0cd12b39d9a7
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: mistake_win_chance_drop
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
 	column mistake_clock_remaining_sec
 		dataType: double
 		lineageTag: e96fa846-cd44-40c8-b2b1-8194362e8b46
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: mistake_clock_remaining_sec
 
-		annotation SummarizationSetBy = Automatic
+		annotation SummarizationSetBy = User
 
 		annotation PBI_FormatHint = {"isGeneralNumber":true}
 
@@ -368,10 +390,45 @@ table 'report v_fact_games'
 
 	column mistake_clock_bucket_sort
 		dataType: int64
+		isHidden
 		formatString: 0
 		lineageTag: b1000003-0000-4000-8000-000000000003
 		summarizeBy: none
 		sourceColumn: mistake_clock_bucket_sort
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_clock_share
+		dataType: double
+		formatString: 0%
+		lineageTag: 96ffb704-1a75-5d26-bfb8-31462a1b60f1
+		summarizeBy: none
+		sourceColumn: mistake_clock_share
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_clock_share_bucket
+		dataType: string
+		lineageTag: dcc9caa4-150b-5351-a3ab-6cc2ea3521e1
+		summarizeBy: none
+		sourceColumn: mistake_clock_share_bucket
+		sortByColumn: mistake_clock_share_bucket_sort
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column mistake_clock_share_bucket_sort
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: ec1eab80-fa0d-5e68-9f95-08ff249c6691
+		summarizeBy: none
+		sourceColumn: mistake_clock_share_bucket_sort
+
+		changedProperty = IsHidden
 
 		annotation SummarizationSetBy = Automatic
 
@@ -379,7 +436,7 @@ table 'report v_fact_games'
 		mode: import
 		source =
 				let
-				    Source = Sql.Database("(localdb)\MSSQLLocalDB", "ChessReview"),
+				    Source = Sql.Database(SqlServer, DatabaseName),
 				    report_v_fact_games = Source{[Schema="report",Item="v_fact_games"]}[Data]
 				in
 				    report_v_fact_games

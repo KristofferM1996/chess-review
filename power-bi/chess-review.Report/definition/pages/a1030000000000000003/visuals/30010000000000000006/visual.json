@@ -97,6 +97,21 @@
               },
               "queryRef": "_Measures.Score vs Expected (pp)",
               "nativeQueryRef": "Score vs Expected (pp)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Margin 95% (pp)"
+                }
+              },
+              "queryRef": "_Measures.Margin 95% (pp)",
+              "nativeQueryRef": "Margin 95% (pp)",
+              "displayName": "Margin (95%)"
             }
           ]
         }
@@ -399,8 +414,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Elo-adjusted: After Win (+0.2 pp, n=2,918) ≈ After Loss (−0.4 pp, n=3,254) — no tilt; Draw is tiny (n=216)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Previous Game"
                 }
               }
             },
@@ -427,5 +447,61 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "fcfa4d94464ad5443813",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "report v_fact_games"
+              }
+            },
+            "Property": "previous_outcome_in_session"
+          }
+        },
+        "type": "Advanced",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "r",
+              "Entity": "report v_fact_games",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "Not": {
+                  "Expression": {
+                    "Comparison": {
+                      "ComparisonKind": 0,
+                      "Left": {
+                        "Column": {
+                          "Expression": {
+                            "SourceRef": {
+                              "Source": "r"
+                            }
+                          },
+                          "Property": "previous_outcome_in_session"
+                        }
+                      },
+                      "Right": {
+                        "Literal": {
+                          "Value": "null"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

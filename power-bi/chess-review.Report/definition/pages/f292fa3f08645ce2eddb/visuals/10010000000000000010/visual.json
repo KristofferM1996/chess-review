@@ -3,9 +3,9 @@
   "name": "10010000000000000010",
   "position": {
     "x": 24,
-    "y": 738,
+    "y": 830,
     "z": 1023,
-    "height": 318,
+    "height": 226,
     "width": 1872,
     "tabOrder": 1023
   },
@@ -42,11 +42,12 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Games"
+                  "Property": "Games (Show Empty Years)"
                 }
               },
-              "queryRef": "_Measures.Games",
-              "nativeQueryRef": "Games"
+              "queryRef": "_Measures.Games (Show Empty Years)",
+              "nativeQueryRef": "Games (Show Empty Years)",
+              "displayName": "Games"
             }
           ]
         },
@@ -208,7 +209,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Annual rated game volume by time class (2013–2026)'"
+                  "Value": "'Rated games each year by time class'"
                 }
               }
             },
@@ -245,8 +246,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Rapid represents 69.2% of rated volume (5,987), Blitz 25.7% (2,219), Bullet 5.0% (434), Daily 0.1% (10)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Volume"
                 }
               }
             },

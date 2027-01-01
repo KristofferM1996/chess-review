@@ -97,6 +97,21 @@
               },
               "queryRef": "_Measures.Score vs Expected (pp)",
               "nativeQueryRef": "Score vs Expected (pp)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Margin 95% (pp)"
+                }
+              },
+              "queryRef": "_Measures.Margin 95% (pp)",
+              "nativeQueryRef": "Margin 95% (pp)",
+              "displayName": "Margin (95%)"
             }
           ]
         }
@@ -362,7 +377,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Games and Score % by game number in session (>30 min gap)'"
+                  "Value": "'Games and Score % by game number in session (new after a 30-minute break)'"
                 }
               }
             },
@@ -399,8 +414,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Elo-adjusted: Game 6–10 (+1.5 pp, n=1,339) vs. Game 11+ (−1.4 pp, n=1,963)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Sessions"
                 }
               }
             },
@@ -427,5 +447,61 @@
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "fd72591d352c356b5b84",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "report v_fact_games"
+              }
+            },
+            "Property": "session_game_bucket"
+          }
+        },
+        "type": "Advanced",
+        "filter": {
+          "Version": 2,
+          "From": [
+            {
+              "Name": "r",
+              "Entity": "report v_fact_games",
+              "Type": 0
+            }
+          ],
+          "Where": [
+            {
+              "Condition": {
+                "Not": {
+                  "Expression": {
+                    "Comparison": {
+                      "ComparisonKind": 0,
+                      "Left": {
+                        "Column": {
+                          "Expression": {
+                            "SourceRef": {
+                              "Source": "r"
+                            }
+                          },
+                          "Property": "session_game_bucket"
+                        }
+                      },
+                      "Right": {
+                        "Literal": {
+                          "Value": "null"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

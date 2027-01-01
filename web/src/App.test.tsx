@@ -20,6 +20,7 @@ const FIXTURE_PUZZLES: PracticePuzzle[] = [
     bestMoveSan: "Nf6",
     bestLineSan: "3...Nf6 4.d3 Bc5",
     bestLineUci: ["g8f6", "d2d3", "f8c5"],
+    acceptedMovesUci: ["g8f6"],
     evalBefore: "+0.15",
     evalAfter: "-2.40",
     cpLoss: 255,
@@ -41,6 +42,7 @@ const FIXTURE_PUZZLES: PracticePuzzle[] = [
     bestMoveSan: "Qa8#",
     bestLineSan: "35.Qa8#",
     bestLineUci: ["f3a8"],
+    acceptedMovesUci: ["f3a8"],
     evalBefore: "+#1",
     evalAfter: "+3.20",
     cpLoss: 900,
@@ -62,6 +64,7 @@ const FIXTURE_PUZZLES: PracticePuzzle[] = [
     bestMoveSan: "e8=Q",
     bestLineSan: "42.e8=Q",
     bestLineUci: ["e7e8q"],
+    acceptedMovesUci: ["e7e8q"],
     evalBefore: "+8.50",
     evalAfter: "+1.20",
     cpLoss: 730,
@@ -87,7 +90,7 @@ describe("App interactive practice board", () => {
     await user.click(screen.getByRole("button", { name: /^h6 — empty$/i }));
     expect(screen.getByText(/That was the actual game mistake/i)).toBeInTheDocument();
     // Blunder legend must NOT spoil Stockfish's best move before the puzzle is solved
-    expect(screen.queryByText(/Stockfish 19 best/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stockfish best/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Game blunder \(h6\?\)/i)).toBeInTheDocument();
 
     // Retry and play Stockfish best move: g8 -> f6
@@ -262,5 +265,86 @@ describe("App interactive practice board", () => {
     expect(within(summary).getByText("1 / 3")).toBeInTheDocument();
     expect(within(summary).getByText("0%")).toBeInTheDocument();
     expect(within(summary).getByText("0")).toBeInTheDocument();
+  });
+
+  const click = (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
+    user.click(screen.getByRole("button", { name }));
+  const summary = () => within(screen.getByLabelText(/Practice session summary/i));
+
+  it("colours the board correctly: a1 is dark and h1 is light", () => {
+    render(<App initialPuzzles={FIXTURE_PUZZLES} />);
+    expect(screen.getByRole("button", { name: /^a1 —/ })).toHaveClass("sq-dark");
+    expect(screen.getByRole("button", { name: /^h1 —/ })).toHaveClass("sq-light");
+    expect(screen.getByRole("button", { name: /^d1 —/ })).toHaveClass("sq-light");
+  });
+
+  it("puts the piece back before the H key shows a hint after a wrong move", async () => {
+    const user = userEvent.setup();
+    render(<App initialPuzzles={FIXTURE_PUZZLES} />);
+    await click(user, /^h7 — Black Pawn$/);
+    await click(user, /^h6 — empty$/);
+    await user.keyboard("h");
+    expect(screen.getByText(/look at the highlighted piece on/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^h7 — Black Pawn$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^g8 — Black Knight$/ })).toHaveClass("sq-hint");
+  });
+
+  it.each([
+    ["a hint and reset", ["h", "r"]],
+    ["a hint and another puzzle", ["h", "{ArrowRight}", "{ArrowLeft}"]],
+  ])("gives no first-try credit after %s", async (_, keys) => {
+    const user = userEvent.setup();
+    render(<App initialPuzzles={FIXTURE_PUZZLES} />);
+    for (const key of keys) {
+      await user.keyboard(key);
+    }
+    await click(user, /^g8 — Black Knight$/);
+    await click(user, /^f6 — empty$/);
+    expect(summary().getByText("1 / 3")).toBeInTheDocument();
+    expect(summary().getByText("0%")).toBeInTheDocument();
+  });
+
+  it("gives no first-try credit after a wrong move, another puzzle and a reload", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App initialPuzzles={FIXTURE_PUZZLES} />);
+    await click(user, /^h7 — Black Pawn$/);
+    await click(user, /^h6 — empty$/);
+    await user.keyboard("{ArrowRight}");
+    unmount();
+    render(<App initialPuzzles={FIXTURE_PUZZLES} />);
+    await click(user, /^g8 — Black Knight$/);
+    await click(user, /^f6 — empty$/);
+    expect(summary().getByText("0%")).toBeInTheDocument();
+  });
+
+  it("accepts a move that is about as good and names the engine's first choice", async () => {
+    const user = userEvent.setup();
+    const puzzle = { ...FIXTURE_PUZZLES[0], acceptedMovesUci: ["g8f6", "f8c5"] };
+    render(<App initialPuzzles={[puzzle]} />);
+    await click(user, /^f8 — Black Bishop$/);
+    await click(user, /^c5 — empty$/);
+    expect(screen.getByText("Correct — Bc5!")).toBeInTheDocument();
+    expect(screen.getByText(/first choice is/)).toHaveTextContent("Nf6");
+    expect(summary().getByText("100%")).toBeInTheDocument();
+  });
+
+  it("ignores shortcuts while the promotion picker is open", async () => {
+    const user = userEvent.setup();
+    render(<App initialPuzzles={[FIXTURE_PUZZLES[2], FIXTURE_PUZZLES[0]]} />);
+    await click(user, /^e7 — White Pawn$/);
+    await click(user, /^e8 — empty$/);
+    await user.keyboard("{ArrowRight}hf");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("Move 42")).toBeInTheDocument();
+  });
+
+  it("counts only puzzles that are on the page", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App initialPuzzles={FIXTURE_PUZZLES} />);
+    await click(user, /^g8 — Black Knight$/);
+    await click(user, /^f6 — empty$/);
+    unmount();
+    render(<App initialPuzzles={FIXTURE_PUZZLES.slice(1)} />);
+    expect(summary().getByText("0 / 2")).toBeInTheDocument();
   });
 });

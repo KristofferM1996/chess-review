@@ -97,6 +97,21 @@
               },
               "queryRef": "_Measures.Score vs Expected (pp)",
               "nativeQueryRef": "Score vs Expected (pp)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Margin 95% (pp)"
+                }
+              },
+              "queryRef": "_Measures.Margin 95% (pp)",
+              "nativeQueryRef": "Margin 95% (pp)",
+              "displayName": "Margin (95%)"
             }
           ]
         }
@@ -340,8 +355,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Elo-adjusted: Morning (06–11) +1.8 pp (n=1,377) vs. Evening (18–23) −1.6 pp (n=2,776)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Hours"
                 }
               }
             },

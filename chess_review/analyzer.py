@@ -6,9 +6,10 @@ import io
 import logging
 import math
 import queue
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,8 +19,14 @@ import chess
 import chess.engine
 import chess.pgn
 
+from chess_review.config import DEFAULT_ANALYSIS_DEPTH
 from chess_review.db import GameRepository
-from chess_review.models import AnalysisRunSummary, GameAnalysisResult, PendingAnalysisGame
+from chess_review.models import (
+    AnalysisRunSummary,
+    AnalysisSettings,
+    GameAnalysisResult,
+    PendingAnalysisGame,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +78,7 @@ class StockfishEvaluator:
         self,
         stockfish_path: Path,
         *,
-        depth: int = 14,
+        depth: int = DEFAULT_ANALYSIS_DEPTH,
         move_time_limit_seconds: float = 2.0,
         threads: int = 1,
         hash_mb: int = 64,
@@ -124,7 +131,18 @@ class StockfishEvaluator:
         if self._engine is None:
             raise RuntimeError("StockfishEvaluator must be used as a context manager.")
         limit = chess.engine.Limit(depth=self._depth, time=self._move_time_limit)
-        info = self._engine.analyse(board, limit)
+        return self._position_eval(self._engine.analyse(board, limit))
+
+    def evaluate_top(self, board: chess.Board, count: int) -> list[PositionEval]:
+        """Evaluate the best `count` moves, best first."""
+        if self._engine is None:
+            raise RuntimeError("StockfishEvaluator must be used as a context manager.")
+        limit = chess.engine.Limit(depth=self._depth, time=self._move_time_limit)
+        infos = self._engine.analyse(board, limit, multipv=count)
+        return [self._position_eval(info) for info in infos]
+
+    @staticmethod
+    def _position_eval(info: chess.engine.InfoDict) -> PositionEval:
         pov_score = info["score"].white()
         mate_white = pov_score.mate()
         score_white_cp = int(pov_score.score(mate_score=MATE_SCORE_CP))
@@ -360,12 +378,11 @@ def analyze_game(
 
     player_turn = chess.WHITE if game.player_color == "white" else chess.BLACK
     board = parsed.board()
-    cached_eval: PositionEval | None = None
 
     for ply, node in enumerate(parsed.mainline(), start=1):
         move = node.move
         if board.turn == player_turn:
-            before_eval = cached_eval if cached_eval is not None else evaluator.evaluate(board)
+            before_eval = evaluator.evaluate(board)
             pv_uci = before_eval.effective_pv_uci
             best_move_uci = pv_uci[0] if pv_uci else None
             fullmove_number = board.fullmove_number
@@ -384,11 +401,9 @@ def analyze_game(
             best_line_san, best_line_uci = _format_pv_san(board, pv_uci)
 
             board.push(move)
-            after_eval = evaluator.evaluate(board)
-            cached_eval = after_eval
-
             if best_move_uci and move.uci() == best_move_uci:
                 continue
+            after_eval = evaluator.evaluate(board)
 
             before_cp, before_mate = _player_pov(before_eval, game.player_color)
             after_cp, after_mate = _player_pov(after_eval, game.player_color)
@@ -448,7 +463,6 @@ def analyze_game(
                 )
         else:
             board.push(move)
-            cached_eval = None
 
     return GameAnalysisResult(
         game_url=game.game_url,
@@ -531,6 +545,8 @@ def build_annotated_pgn(
     )
 
     clean_game = chess.pgn.Game()
+    # Adds the FEN and SetUp headers if the game did not start from the normal position.
+    clean_game.setup(source_game.board())
     for tag in ("Event", "Date", "White", "Black", "Result", "ECO", "TimeControl"):
         value = source_game.headers.get(tag)
         if value:
@@ -595,46 +611,67 @@ def _record_analysis_result(
         repo.save_game_analysis(result)
 
 
+def _games_to_analyze(
+    repo: GameRepository,
+    player_username: str,
+    *,
+    limit: int,
+    game_url: str | None,
+    stratified: bool,
+    outcome: str | None,
+    outdated_for: AnalysisSettings | None,
+    dry_run: bool,
+    clock: Callable[[], datetime],
+) -> list[PendingAnalysisGame]:
+    player = player_username.strip().lower()
+    if stratified and game_url is None and not dry_run:
+        repo.extend_analysis_sample(player, limit, clock())
+    return repo.get_games_pending_analysis(
+        player,
+        limit=limit,
+        game_url=game_url,
+        stratified=stratified,
+        outcome=outcome,
+        outdated_for=outdated_for,
+    )
+
+
 def run_analysis(
     repo: GameRepository,
     evaluator: PositionEvaluator,
     player_username: str,
     *,
-    depth: int = 14,
+    depth: int = DEFAULT_ANALYSIS_DEPTH,
     blunder_threshold_cp: int = 200,
     limit: int = 10,
     game_url: str | None = None,
     stratified: bool = False,
+    outcome: str | None = "loss",
+    outdated_for: AnalysisSettings | None = None,
     dry_run: bool = False,
     clock: Callable[[], datetime] = _utc_now,
 ) -> AnalysisRunSummary:
-    """Analyze pending lost games with Stockfish and persist results idempotently."""
-    normalized_player = player_username.strip().lower()
-    pending = repo.get_games_pending_analysis(
-        normalized_player,
+    """Analyze pending games with Stockfish and persist results idempotently."""
+
+    @contextmanager
+    def shared_evaluator() -> Iterator[PositionEvaluator]:
+        yield evaluator
+
+    return run_analysis_parallel(
+        repo,
+        shared_evaluator,
+        player_username,
+        depth=depth,
+        blunder_threshold_cp=blunder_threshold_cp,
         limit=limit,
+        workers=1,
         game_url=game_url,
         stratified=stratified,
+        outcome=outcome,
+        outdated_for=outdated_for,
+        dry_run=dry_run,
+        clock=clock,
     )
-    summary = AnalysisRunSummary()
-
-    for game in pending:
-        result = analyze_game(
-            game,
-            evaluator,
-            depth=depth,
-            blunder_threshold_cp=blunder_threshold_cp,
-            analyzed_at=clock(),
-        )
-        _record_analysis_result(summary, result, repo=repo, dry_run=dry_run)
-        logger.info(
-            "Analyzed %s: %s (%s)",
-            game.game_url,
-            result.analysis_status,
-            result.comment_text or result.analysis_note or "",
-        )
-
-    return summary
 
 
 def run_analysis_parallel(
@@ -642,25 +679,34 @@ def run_analysis_parallel(
     evaluator_factory: Callable[[], AbstractContextManager[PositionEvaluator]],
     player_username: str,
     *,
-    depth: int = 12,
+    depth: int = DEFAULT_ANALYSIS_DEPTH,
     blunder_threshold_cp: int = 200,
     limit: int = 10,
     workers: int = 4,
     game_url: str | None = None,
     stratified: bool = False,
+    outcome: str | None = "loss",
+    outdated_for: AnalysisSettings | None = None,
     dry_run: bool = False,
     clock: Callable[[], datetime] = _utc_now,
 ) -> AnalysisRunSummary:
-    """Run multiple local Stockfish worker processes while saving results safely on one thread."""
+    """Run Stockfish in one or more workers while saving results on the calling thread.
+
+    Stockfish is not started when there is nothing to analyze.
+    """
     if workers <= 0:
         raise ValueError("workers must be a positive integer.")
 
-    normalized_player = player_username.strip().lower()
-    pending = repo.get_games_pending_analysis(
-        normalized_player,
+    pending = _games_to_analyze(
+        repo,
+        player_username,
         limit=limit,
         game_url=game_url,
         stratified=stratified,
+        outcome=outcome,
+        outdated_for=outdated_for,
+        dry_run=dry_run,
+        clock=clock,
     )
     summary = AnalysisRunSummary()
     if not pending:
@@ -670,13 +716,12 @@ def run_analysis_parallel(
     for game in pending:
         work_queue.put(game)
     results_queue: queue.Queue[GameAnalysisResult | BaseException] = queue.Queue()
-
-    worker_count = min(workers, len(pending))
+    stop = threading.Event()
 
     def _worker() -> None:
         try:
             with evaluator_factory() as evaluator:
-                while True:
+                while not stop.is_set():
                     try:
                         game = work_queue.get_nowait()
                     except queue.Empty:
@@ -689,29 +734,30 @@ def run_analysis_parallel(
                         analyzed_at=clock(),
                     )
                     results_queue.put(result)
-        except BaseException as exc:  # pragma: no cover - surfaced on main thread
+        except BaseException as exc:
             results_queue.put(exc)
 
     total = len(pending)
+    worker_count = min(workers, total)
     with ThreadPoolExecutor(max_workers=worker_count) as pool:
-        futures = [pool.submit(_worker) for _ in range(worker_count)]
-        completed = 0
-        while completed < total:
-            item = results_queue.get()
-            if isinstance(item, BaseException):
-                raise item
-            _record_analysis_result(summary, item, repo=repo, dry_run=dry_run)
-            completed += 1
-            if completed % 25 == 0 or completed == total:
+        for _ in range(worker_count):
+            pool.submit(_worker)
+        try:
+            for completed in range(1, total + 1):
+                item = results_queue.get()
+                if isinstance(item, BaseException):
+                    raise item
+                _record_analysis_result(summary, item, repo=repo, dry_run=dry_run)
                 logger.info(
-                    "Progress: %d/%d analyzed (%d mistakes, %d no major mistake, %d needs review)",
+                    "Analyzed %d/%d %s: %s (%s)",
                     completed,
                     total,
-                    summary.mistakes_found,
-                    summary.no_major_mistake,
-                    summary.flagged_needs_review,
+                    item.game_url,
+                    item.analysis_status,
+                    item.comment_text or item.analysis_note or "",
                 )
-        for fut in futures:
-            fut.result()
+        finally:
+            # After an error the other workers finish the game they are on and then stop.
+            stop.set()
 
     return summary

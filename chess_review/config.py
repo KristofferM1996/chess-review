@@ -9,6 +9,7 @@ from pathlib import Path
 
 from chess_review import USER_AGENT
 
+DEFAULT_ANALYSIS_DEPTH = 12
 LICHESS_STUDY_ID_RE = re.compile(r"^[A-Za-z0-9]{8}$")
 
 
@@ -25,7 +26,7 @@ class Settings:
     max_retries: int = 3
     retry_backoff_seconds: float = 1.0
     stockfish_path: Path | None = None
-    analysis_depth: int = 14
+    analysis_depth: int = DEFAULT_ANALYSIS_DEPTH
     blunder_threshold_cp: int = 200
     lichess_token: str | None = None
     lichess_study_ids: tuple[str, ...] = ()
@@ -124,12 +125,13 @@ def load_settings(
     stockfish_path = Path(raw_stockfish) if raw_stockfish else None
     if require_stockfish and stockfish_path is None:
         raise ConfigError(
-            "STOCKFISH_PATH is required for --analyze. Set it in your environment or local .env."
+            "STOCKFISH_PATH is required for --analyze and --export-puzzles. "
+            "Set it in your environment or local .env."
         )
 
     analysis_depth = _parse_positive_int(
         _get_env("ANALYSIS_DEPTH", file_values),
-        default=14,
+        default=DEFAULT_ANALYSIS_DEPTH,
         name="ANALYSIS_DEPTH",
     )
     blunder_threshold_cp = _parse_positive_int(

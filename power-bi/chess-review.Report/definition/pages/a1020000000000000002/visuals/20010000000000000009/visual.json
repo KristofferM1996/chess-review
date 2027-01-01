@@ -83,12 +83,12 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "White Score vs Expected (Min 50)"
+                  "Property": "White Opening vs My Average (pp)"
                 }
               },
-              "queryRef": "_Measures.White Score vs Expected (Min 50)",
-              "nativeQueryRef": "White Score vs Expected (Min 50)",
-              "displayName": "vs. Elo"
+              "queryRef": "_Measures.White Opening vs My Average (pp)",
+              "nativeQueryRef": "White Opening vs My Average (pp)",
+              "displayName": "vs. avg."
             },
             {
               "field": {
@@ -98,12 +98,27 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "White Net Points (Min 50)"
+                  "Property": "White Opening 95% Range"
                 }
               },
-              "queryRef": "_Measures.White Net Points (Min 50)",
-              "nativeQueryRef": "White Net Points (Min 50)",
-              "displayName": "Net Pts"
+              "queryRef": "_Measures.White Opening 95% Range",
+              "nativeQueryRef": "White Opening 95% Range",
+              "displayName": "95% range"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "White Points vs My Average"
+                }
+              },
+              "queryRef": "_Measures.White Points vs My Average",
+              "nativeQueryRef": "White Points vs My Average",
+              "displayName": "Points"
             }
           ]
         }
@@ -118,7 +133,7 @@
                     "Entity": "_Measures"
                   }
                 },
-                "Property": "White Net Points (Min 50)"
+                "Property": "White Points vs My Average"
               }
             },
             "direction": "Descending"
@@ -140,7 +155,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'As White — Impact table ranked by Net Points vs. Elo (min. 50 games)'"
+                  "Value": "'As White — points won or lost against my average (min. 50 games)'"
                 }
               }
             },
@@ -177,8 +192,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Net Pts = (Actual − Elo) × Games; Total sums only the qualifying families shown above'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: White Opening Table"
                 }
               }
             },

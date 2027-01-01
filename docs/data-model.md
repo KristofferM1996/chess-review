@@ -39,6 +39,9 @@ erDiagram
         int mistake_ply
         int cp_loss
         float win_chance_drop
+        nvarchar engine_name
+        int analysis_depth
+        int analysis_version
         nvarchar game_phase
         float clock_remaining_seconds
         nvarchar mistake_fen
@@ -159,8 +162,9 @@ Power BI only reads the `report.*` views, never `dbo.games`.
 |---|---|---|
 | **Which games count** | `is_report_included = 1` means standard chess, rated, and not set aside for review. That is 8,650 of 8,696 games. The other 46 are shown in `v_data_quality` | Aborted and unclear games would change the results |
 | **Ratings are never mixed** | The rating measures use `HASONEVALUE(time_class)` | Rapid, blitz, bullet and daily have separate ratings |
-| **Opponent strength counts** | `expected_score_elo = 1 / (1 + 10^(-(player_rating - opponent_rating)/400))`, and `Net Points = (Actual - Elo) * Games` | An opening I play often matters more than one I rarely play. Chess.com gives the ratings **after** each game, so the gaps are about 5% too small for the largest openings. The order of them stays the same |
-| **Summer time** | Hours are shown in Oslo time. A session ends after a break of more than 30 minutes, calculated in UTC | Changing the clock does not split or join sessions |
+| **Opponent strength counts** | `expected_score_elo = 1 / (1 + 10^(-(player_rating - opponent_rating)/400))`, and openings are compared with my average for the same colour: `Points = (difference - average difference for the colour) * Games` | An opening I play often matters more than one I rarely play. Chess.com gives the ratings **after** each game, so the gaps are slightly too small |
+| **Uncertainty is shown** | Each difference has a 95% margin, calculated from how much the results vary. A bar is coloured only when the margin does not include zero | A difference can look large by chance when there are few games |
+| **Summer time** | Hours are shown in Oslo time. A session ends after more than 30 minutes from the end of one game to the start of the next, calculated in UTC. Daily games are left out, since they last for days | Changing the clock does not split or join sessions |
 | **Same scale** | All four charts on "When I play" use 38% to 62% | A difference of one point should not look large |
-| **A fair sample** | 500 of 4,226 rated losses, drawn in proportion to each time control with `SHA2_256`. The margin of error is ±4.1 points | The newest games would not represent all of them. Bullet has only 25 games, and is marked as small |
+| **A fair sample** | 500 of 4,227 rated losses, drawn in proportion to each time control with `SHA2_256`, and saved in `dbo.analysis_sample`. Losses that are analysed later do not change the sample. The margin of error is ±4.1 points | The newest games would not represent all of them. Bullet has only 25 games, and is marked as small |
 | **What a mistake is** | The first move that loses at least 200 centipawns **and** 15 points of winning chance, where `win_chance(cp) = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)` | Moves in games that were already won or lost do not count |

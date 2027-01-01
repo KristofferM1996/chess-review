@@ -8,6 +8,7 @@ import pytest
 from chess_review import USER_AGENT
 from chess_review.lichess_client import (
     LichessClient,
+    LichessEmptyImportError,
     LichessPermanentError,
     LichessStudyFullError,
     LichessTransientError,
@@ -137,7 +138,6 @@ def test_import_chapter_does_not_blindly_retry_on_connection_error() -> None:
     ("status_code", "json_body"),
     [
         (200, {"chapters": [], "error": "Study has reached 64 chapters"}),
-        (200, {"chapters": [], "error": None}),
         (400, {"error": "Study is full (max 64 chapters)"}),
     ],
 )
@@ -158,6 +158,19 @@ def test_import_chapter_detects_full_study_responses(
             pgn='[Result "0-1"]\n\n1. e4 e5 0-1',
             name="Chapter 65",
             orientation="white",
+        )
+
+
+def test_empty_import_response_without_a_reason_is_not_reported_as_a_full_study() -> None:
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(200, json={"chapters": [], "error": None})
+    )
+    with (
+        LichessClient("lip_fake_token", transport=transport, sleep_fn=lambda _: None) as client,
+        pytest.raises(LichessEmptyImportError),
+    ):
+        client.import_chapter(
+            "AbCd1234", pgn='[Result "0-1"]\n\n1. e4 e5 0-1', name="Test", orientation="white"
         )
 
 

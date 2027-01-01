@@ -23,11 +23,11 @@
                       "Entity": "report v_fact_games"
                     }
                   },
-                  "Property": "mistake_clock_bucket"
+                  "Property": "mistake_clock_share_bucket"
                 }
               },
-              "queryRef": "report v_fact_games.mistake_clock_bucket",
-              "nativeQueryRef": "mistake_clock_bucket",
+              "queryRef": "report v_fact_games.mistake_clock_share_bucket",
+              "nativeQueryRef": "mistake_clock_share_bucket",
               "active": true
             }
           ]
@@ -96,7 +96,7 @@
                     "Entity": "report v_fact_games"
                   }
                 },
-                "Property": "mistake_clock_bucket"
+                "Property": "mistake_clock_share_bucket"
               }
             },
             "direction": "Ascending"
@@ -196,7 +196,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Clock time remaining at first major mistake (100% clock coverage)'"
+                  "Value": "'Share of the starting time left at the first big mistake'"
                 }
               }
             },
@@ -233,8 +233,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Rarely time trouble: 92.4% (449/486) occur with >2 min left; only 1.4% (7 games) under 30s (Rapid avg: 9m 15s)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Clock"
                 }
               }
             },

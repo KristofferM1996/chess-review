@@ -6,13 +6,30 @@ import hashlib
 import io
 import json
 from collections import defaultdict
-from dataclasses import asdict, dataclass
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Protocol
 
 import chess
 import chess.pgn
 
+from chess_review.analyzer import (
+    MIN_WIN_CHANCE_DROP,
+    PositionEval,
+    PositionEvaluator,
+    _player_pov,
+    format_eval_text,
+    winning_chance_percent,
+)
 from chess_review.models import PracticePuzzleCandidate
+
+PUZZLE_DEPTH = 20
+CHECKED_MOVES = 6
+# A move is accepted if it costs at most this many percentage points of winning chance.
+ACCEPTED_LOSS_PP = 2.0
 
 PHASE_LABELS: dict[str, str] = {
     "opening": "Opening",
@@ -26,6 +43,10 @@ TIME_CLASS_LABELS: dict[str, str] = {
     "bullet": "Bullet",
     "daily": "Daily",
 }
+
+
+class TopMovesEvaluator(PositionEvaluator, Protocol):
+    def evaluate_top(self, board: chess.Board, count: int) -> list[PositionEval]: ...
 
 
 @dataclass(frozen=True)
@@ -46,6 +67,7 @@ class PracticePuzzle:
     bestMoveSan: str
     bestLineSan: str
     bestLineUci: list[str]
+    acceptedMovesUci: list[str]
     evalBefore: str
     evalAfter: str
     cpLoss: int
@@ -73,6 +95,82 @@ def extract_previous_move_uci(raw_pgn: str | None, mistake_ply: int) -> str | No
     return None
 
 
+def _format_line(
+    board: chess.Board, best_move: chess.Move, line: list[str]
+) -> tuple[list[str], str]:
+    """Keep the legal part of an engine line that starts with the best move, as UCI and SAN."""
+    if not line or line[0] != best_move.uci():
+        line = [best_move.uci()]
+    sim = board.copy()
+    uci: list[str] = []
+    san: list[str] = []
+    for token in line[:8]:
+        try:
+            move = chess.Move.from_uci(token)
+        except ValueError:
+            break
+        if move not in sim.legal_moves:
+            break
+        prefix = ""
+        if sim.turn == chess.WHITE:
+            prefix = f"{sim.fullmove_number}."
+        elif not uci:
+            prefix = f"{sim.fullmove_number}..."
+        san.append(prefix + sim.san(move))
+        uci.append(move.uci())
+        sim.push(move)
+    return uci, " ".join(san)
+
+
+def _puzzle_id(fen: str, mistake_uci: str) -> str:
+    """Make an ID from the position, so saved progress survives a new export."""
+    return "p-" + hashlib.sha256(f"{fen}|{mistake_uci}".encode()).hexdigest()[:10]
+
+
+def deepen_puzzle(puzzle: PracticePuzzle, evaluator: TopMovesEvaluator) -> PracticePuzzle | None:
+    """Check the position again with a deeper search, and find every move that is good enough.
+
+    Returns None when the game move was not a major mistake after all.
+    """
+    board = chess.Board(puzzle.fen)
+    color = puzzle.playerColor
+    top = [move for move in evaluator.evaluate_top(board, CHECKED_MOVES) if move.best_move_uci]
+    if not top:
+        return None
+
+    def chance(evaluation: PositionEval) -> float:
+        return winning_chance_percent(*_player_pov(evaluation, color))
+
+    best = top[0]
+    accepted = [
+        str(move.best_move_uci) for move in top if chance(best) - chance(move) <= ACCEPTED_LOSS_PP
+    ]
+
+    after_board = board.copy()
+    after_board.push(chess.Move.from_uci(puzzle.mistakeUci))
+    after = evaluator.evaluate(after_board)
+    drop = chance(best) - chance(after)
+    if puzzle.mistakeUci in accepted or drop < MIN_WIN_CHANCE_DROP:
+        return None
+
+    best_move = chess.Move.from_uci(str(best.best_move_uci))
+    line_uci, line_san = _format_line(board, best_move, list(best.effective_pv_uci))
+    before_cp, before_mate = _player_pov(best, color)
+    after_cp, after_mate = _player_pov(after, color)
+    return replace(
+        puzzle,
+        bestMoveUci=best_move.uci(),
+        bestMoveSan=board.san(best_move),
+        bestLineSan=line_san,
+        bestLineUci=line_uci,
+        acceptedMovesUci=accepted,
+        evalBefore=format_eval_text(before_cp, before_mate),
+        evalAfter=format_eval_text(after_cp, after_mate),
+        cpLoss=max(0, before_cp - after_cp),
+        winChanceDrop=round(drop, 1),
+    )
+
+
 def _validate_candidate(candidate: PracticePuzzleCandidate) -> PracticePuzzle | None:
     """Validate FEN legality and engine line consistency, stripping all PII/URLs."""
     try:
@@ -95,33 +193,9 @@ def _validate_candidate(candidate: PracticePuzzleCandidate) -> PracticePuzzle | 
     if mistake_move not in board.legal_moves or best_move not in board.legal_moves:
         return None
 
-    # Validate the multi-move principal variation legally from mistake_fen and format SAN in sync.
-    pv_board = board.copy()
-    valid_pv_uci: list[str] = []
-    valid_pv_san_parts: list[str] = []
-    raw_pv_tokens = (candidate.best_line_uci or candidate.best_move_uci).split()
-    for index, token in enumerate(raw_pv_tokens[:8]):
-        try:
-            mv = chess.Move.from_uci(token)
-        except ValueError:
-            break
-        if mv not in pv_board.legal_moves:
-            break
-        san = pv_board.san(mv)
-        if pv_board.turn == chess.WHITE:
-            valid_pv_san_parts.append(f"{pv_board.fullmove_number}.{san}")
-        elif index == 0:
-            valid_pv_san_parts.append(f"{pv_board.fullmove_number}...{san}")
-        else:
-            valid_pv_san_parts.append(san)
-        valid_pv_uci.append(mv.uci())
-        pv_board.push(mv)
-
-    if not valid_pv_uci or valid_pv_uci[0] != best_move.uci():
-        valid_pv_uci = [best_move.uci()]
-        first_san = board.san(best_move)
-        dots = "." if board.turn == chess.WHITE else "..."
-        valid_pv_san_parts = [f"{board.fullmove_number}{dots}{first_san}"]
+    line_uci, line_san = _format_line(
+        board, best_move, (candidate.best_line_uci or candidate.best_move_uci).split()
+    )
 
     prev_uci = extract_previous_move_uci(candidate.pgn, candidate.mistake_ply)
     phase_label = PHASE_LABELS.get((candidate.game_phase or "").lower(), "Middlegame")
@@ -130,7 +204,7 @@ def _validate_candidate(candidate: PracticePuzzleCandidate) -> PracticePuzzle | 
     canonical_best_san = board.san(best_move)
 
     return PracticePuzzle(
-        id="",  # assigned deterministically after stratified selection
+        id=_puzzle_id(candidate.mistake_fen, mistake_move.uci()),
         openingFamily=candidate.opening_family,
         timeClass=tc_label,
         phase=phase_label,
@@ -142,8 +216,9 @@ def _validate_candidate(candidate: PracticePuzzleCandidate) -> PracticePuzzle | 
         mistakeSan=canonical_mistake_san,
         bestMoveUci=best_move.uci().strip().lower(),
         bestMoveSan=canonical_best_san,
-        bestLineSan=" ".join(valid_pv_san_parts),
-        bestLineUci=valid_pv_uci,
+        bestLineSan=line_san,
+        bestLineUci=line_uci,
+        acceptedMovesUci=[best_move.uci()],
         evalBefore=candidate.eval_before_text or "0.00",
         evalAfter=candidate.eval_after_text or "0.00",
         cpLoss=int(candidate.cp_loss or 0),
@@ -160,25 +235,23 @@ def _deterministic_rank(game_url: str) -> str:
     return hashlib.sha256(game_url.encode("utf-8")).hexdigest()
 
 
-def build_practice_puzzles(
-    candidates: list[PracticePuzzleCandidate],
-    *,
-    limit: int = 60,
-) -> list[PracticePuzzle]:
-    """Build a balanced, chess-verified, anonymized puzzle set across phases and openings."""
+def valid_puzzles(candidates: list[PracticePuzzleCandidate]) -> list[PracticePuzzle]:
+    """Turn analyzed mistakes into puzzles without personal data, in a fixed random order."""
+    # Order deterministically by SHA-256 of game_url (never exposes game_url in output).
+    puzzles: dict[str, PracticePuzzle] = {}
+    for candidate in sorted(candidates, key=lambda c: _deterministic_rank(c.game_url)):
+        puzzle = _validate_candidate(candidate)
+        if puzzle is not None:
+            puzzles.setdefault(puzzle.fen, puzzle)
+    return list(puzzles.values())
+
+
+def select_puzzles(puzzles: list[PracticePuzzle], *, limit: int = 60) -> list[PracticePuzzle]:
+    """Pick a balanced set across phases and openings."""
     if limit <= 0:
         raise ValueError("limit must be a positive integer.")
-
-    # Order deterministically by SHA-256 of game_url (never exposes game_url in output).
-    ordered = sorted(candidates, key=lambda c: _deterministic_rank(c.game_url))
-
     by_phase: dict[str, list[PracticePuzzle]] = defaultdict(list)
-    seen_fens: set[str] = set()
-    for cand in ordered:
-        puzzle = _validate_candidate(cand)
-        if puzzle is None or puzzle.fen in seen_fens:
-            continue
-        seen_fens.add(puzzle.fen)
+    for puzzle in puzzles:
         by_phase[puzzle.phase].append(puzzle)
 
     # Balance across Opening, Middlegame, and Endgame (round-robin with diversity across openings)
@@ -266,38 +339,39 @@ def build_practice_puzzles(
             family_use_count[chosen.openingFamily] += 1
             last_family = chosen.openingFamily
 
-    return [
-        PracticePuzzle(
-            id=f"p-{idx:03d}",
-            openingFamily=p.openingFamily,
-            timeClass=p.timeClass,
-            phase=p.phase,
-            playerColor=p.playerColor,
-            moveNumber=p.moveNumber,
-            fen=p.fen,
-            previousMoveUci=p.previousMoveUci,
-            mistakeUci=p.mistakeUci,
-            mistakeSan=p.mistakeSan,
-            bestMoveUci=p.bestMoveUci,
-            bestMoveSan=p.bestMoveSan,
-            bestLineSan=p.bestLineSan,
-            bestLineUci=p.bestLineUci,
-            evalBefore=p.evalBefore,
-            evalAfter=p.evalAfter,
-            cpLoss=p.cpLoss,
-            winChanceDrop=p.winChanceDrop,
-            clockRemainingSec=p.clockRemainingSec,
-        )
-        for idx, p in enumerate(interleaved, start=1)
-    ]
+    return interleaved
 
 
-def write_practice_puzzles_json(puzzles: list[PracticePuzzle], output_path: Path) -> Path:
+def build_practice_puzzles(
+    candidates: list[PracticePuzzleCandidate],
+    evaluator_factory: Callable[[], AbstractContextManager[TopMovesEvaluator]],
+    *,
+    limit: int = 60,
+    workers: int = 1,
+) -> tuple[list[PracticePuzzle], str]:
+    """Build the puzzle set and check it with a deep search. Also returns the engine name."""
+    # Some puzzles fail the check, so check more than needed and pick the final set after.
+    shortlist = select_puzzles(valid_puzzles(candidates), limit=limit * 2)
+
+    def check(part: list[PracticePuzzle]) -> tuple[list[PracticePuzzle | None], str]:
+        with evaluator_factory() as evaluator:
+            return [deepen_puzzle(puzzle, evaluator) for puzzle in part], evaluator.engine_name
+
+    with ThreadPoolExecutor(workers) as pool:
+        results = list(pool.map(check, [shortlist[i::workers] for i in range(workers)]))
+    checked = {puzzle.id: puzzle for part, _ in results for puzzle in part if puzzle is not None}
+    in_order = [checked[puzzle.id] for puzzle in shortlist if puzzle.id in checked]
+    return select_puzzles(in_order, limit=limit), results[0][1]
+
+
+def write_practice_puzzles_json(
+    puzzles: list[PracticePuzzle], output_path: Path, *, engine: str
+) -> Path:
     """Write anonymized puzzles JSON cleanly with stable formatting."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "schemaVersion": 1,
-        "engine": "Stockfish 19 (depth 12)",
+        "schemaVersion": 2,
+        "engine": engine,
         "puzzleCount": len(puzzles),
         "puzzles": [asdict(p) for p in puzzles],
     }

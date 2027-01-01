@@ -7,6 +7,7 @@ Chess Review runs every day at 04:00 UTC in Azure. It uses these services, creat
 - **Azure Functions** (Linux Consumption, Python 3.12) runs the program.
 - **Azure SQL Database** (serverless, free offer) has the same tables and views as the database on my PC.
 - **Azure Key Vault** stores the Lichess token.
+- **Application Insights** keeps the logs for 30 days, and can send an e-mail when a run fails.
 - **Managed Identity** lets the app use the database and Key Vault without a password.
 
 It runs in Sweden Central, on a free trial with the spending limit on. [The first run](design.md#the-first-run-in-azure) took about three minutes and found no differences between the systems.
@@ -47,6 +48,7 @@ The estimate assumes one run a day of 30 to 60 seconds, about 8,700 games and up
 | **Azure SQL Database** | Serverless `GP_S_Gen5_2` on the free offer: 100,000 vCore-seconds and 32 GB. `AutoPause` stops the database when the free amount is used | USD 0 |
 | **Azure Functions** | Linux Consumption `Y1`. The free amount is 1,000,000 runs and 400,000 GB-seconds. I use about 2,700 GB-seconds | USD 0 |
 | **Storage account** | `Standard_LRS`, needed by Azure Functions | USD 0.05 to 0.15 |
+| **Application Insights** | A few log lines a day. The first 5 GB each month are free, and the template stops at 0.1 GB a day | USD 0 |
 | **Key Vault** | One secret, read about 30 times | Less than USD 0.01 |
 | **Total** | | **USD 0.06 to 0.50** |
 
@@ -64,21 +66,23 @@ az provider register --namespace Microsoft.Sql --wait
 az provider register --namespace Microsoft.Web --wait
 az provider register --namespace Microsoft.KeyVault --wait
 az provider register --namespace Microsoft.Storage --wait
-az group create --name rg-chess-review-norwayeast --location norwayeast
+az provider register --namespace Microsoft.Insights --wait
+az provider register --namespace Microsoft.OperationalInsights --wait
+az group create --name <your-resource-group> --location swedencentral
 
 # 3. Preview all changes first with what-if (creates nothing)
 $upn = az ad signed-in-user show --query userPrincipalName -o tsv
 $oid = az ad signed-in-user show --query id -o tsv
 
 az deployment group what-if `
-  --resource-group rg-chess-review-norwayeast `
+  --resource-group <your-resource-group> `
   --template-file infra/main.bicep `
   --parameters location=swedencentral sqlAdminLogin="$upn" sqlAdminObjectId="$oid" `
                chesscomUsername="<your-chesscom-username>" lichessStudyIds="<your-8char-study-id>"
 
 # 4. Deploy infrastructure + subscription budget alert (only after reviewing what-if output)
 az deployment group create `
-  --resource-group rg-chess-review-norwayeast `
+  --resource-group <your-resource-group> `
   --template-file infra/main.bicep `
   --parameters location=swedencentral sqlAdminLogin="$upn" sqlAdminObjectId="$oid" `
                chesscomUsername="<your-chesscom-username>" lichessStudyIds="<your-8char-study-id>" `
@@ -87,7 +91,7 @@ az deployment group create `
 az deployment sub create `
   --location swedencentral `
   --template-file infra/budget.bicep `
-  --parameters resourceGroupName="rg-chess-review-norwayeast" budgetAmount=50 `
+  --parameters resourceGroupName="<your-resource-group>" budgetAmount=50 `
                contactEmails='["<your-email>"]'
 
 # 5. Store the Lichess token manually in Key Vault (never in Git, never echoed)
@@ -98,9 +102,11 @@ az keyvault secret set `
   --output none
 
 # 6. Initialize dbo.* + report.* schema in Azure SQL and run infra/sql_grant_managed_identity.sql
-#    as Entra ID admin, then deploy the zip package (including bin/stockfish Linux x86_64 universal):
+#    as Entra ID admin. Then build the package with the Linux version of Stockfish, and deploy it:
+.\.venv\Scripts\python.exe scripts\build_function_zip.py <path-to-stockfish-linux-x86-64-universal>
+
 az functionapp deployment source config-zip `
-  --resource-group rg-chess-review-norwayeast `
+  --resource-group <your-resource-group> `
   --name "<deployed-function-app-name>" `
   --src chess-review-function.zip `
   --build-remote true `
@@ -108,6 +114,9 @@ az functionapp deployment source config-zip `
 ```
 
 ### Worth knowing
+- **Not deployed yet:** Application Insights, the e-mail alert and the storage setting below are in the template, but were added after the first deployment.
+- **E-mail when a run fails:** add `alertEmail="<your-email>"` in step 4.
+- **Storage without a key:** the storage account for Azure Functions is the only part that uses a key. `passwordlessStorage=true` replaces it with the identity of the app. I have not tested this with this hosting plan, so it is off by default.
 - **Linux Managed Identity token acquisition (`chess_review/db.py`):** Azure Functions on Linux exposes Managed Identity via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` rather than VM IMDS (`169.254.169.254`). `SqlServerRepository.connect()` fetches an Entra ID token from `IDENTITY_ENDPOINT` (with transient retries) for `https://database.windows.net/` and passes it via `SQL_COPT_SS_ACCESS_TOKEN (1256)` to `mssql-python`, with automatic retries on transient `40613` and `TCP Provider: Timeout error [258]` Serverless auto-pause wakeups.
 - **Portable Stockfish binary:** Bundling `stockfish-linux-x86-64-universal` under `bin/stockfish` avoids CPU instruction mismatch (`SIGILL`) across Azure Functions Linux host hardware.
 
@@ -116,7 +125,7 @@ az functionapp deployment source config-zip `
 To delete every Azure resource created for this project (SQL Server, SQL Database, Key Vault, Storage Account, and Function App) in one step — **do NOT run unless you want to permanently remove the cloud deployment**:
 
 ```bash
-az group delete --name rg-chess-review-norwayeast --yes --no-wait
+az group delete --name <your-resource-group> --yes --no-wait
 ```
 
-*(Optionally also delete the subscription-level budget with `az consumption budget delete --budget-name budget-rg-chess-review-norwayeast-monthly`.)*
+*(Optionally also delete the subscription-level budget with `az consumption budget delete --budget-name budget-<your-resource-group>-monthly`.)*

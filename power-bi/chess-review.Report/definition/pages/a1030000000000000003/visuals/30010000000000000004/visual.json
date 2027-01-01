@@ -97,6 +97,21 @@
               },
               "queryRef": "_Measures.Score vs Expected (pp)",
               "nativeQueryRef": "Score vs Expected (pp)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Margin 95% (pp)"
+                }
+              },
+              "queryRef": "_Measures.Margin 95% (pp)",
+              "nativeQueryRef": "Margin 95% (pp)",
+              "displayName": "Margin (95%)"
             }
           ]
         }
@@ -399,8 +414,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Friday (50.9%, n=1,012) & Saturday (51.0%, n=1,005) highest; Sunday (47.1%, n=1,078) lowest'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Weekdays"
                 }
               }
             },

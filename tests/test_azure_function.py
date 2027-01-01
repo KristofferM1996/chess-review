@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -134,6 +135,8 @@ class _InMemoryAzurePipelineRepo:
         limit: int = 10,
         game_url: str | None = None,
         stratified: bool = False,
+        outcome: str | None = "loss",
+        outdated_for: object = None,
     ) -> list[PendingAnalysisGame]:
         result = [
             PendingAnalysisGame(
@@ -382,6 +385,41 @@ def test_run_daily_pipeline_runs_sync_analyze_publish_and_reconcile_offline() ->
     assert summary.games_sent == 1
     assert summary.discrepancy_count == 0
     assert repo.runs[-1]["status"] == "completed"
+
+    # Nothing new to analyze: Stockfish must not be started.
+    def must_not_start():
+        raise AssertionError("Stockfish was started without any games to analyze")
+
+    with (
+        ChessComClient(transport=httpx.MockTransport(chesscom_handler)) as chess_client,
+        LichessClient(
+            token="lip_fake_test_token", transport=httpx.MockTransport(lichess_handler)
+        ) as lichess_client,
+    ):
+        second = run_daily_pipeline(
+            settings=settings,
+            repo=repo,
+            chesscom_client=chess_client,
+            evaluator_factory=must_not_start,
+            lichess_client=lichess_client,
+        )
+        assert second.games_analyzed == 0
+
+        # A run with discrepancies must not be stored as completed.
+        repo.uploads.clear()
+        repo.analyses[game_url] = replace(
+            repo.analyses[game_url], analysis_status="no_major_mistake"
+        )
+        third = run_daily_pipeline(
+            settings=settings,
+            repo=repo,
+            chesscom_client=chess_client,
+            evaluator_factory=must_not_start,
+            lichess_client=lichess_client,
+        )
+    assert third.discrepancy_count == 1
+    assert repo.runs[-1]["status"] == "failed"
+    assert "1 discrepancies" in str(repo.runs[-1]["error_message"])
 
 
 def test_bicep_templates_enforce_free_tier_autopause_passwordless_sql_and_privacy() -> None:

@@ -26,7 +26,8 @@ USING (
         CAST(? AS NVARCHAR(MAX))  AS pgn,
         CAST(? AS BIT)            AS needs_review,
         CAST(? AS NVARCHAR(1000)) AS review_reason,
-        CAST(? AS DATETIME2(3))   AS fetched_at
+        CAST(? AS DATETIME2(3))   AS fetched_at,
+        CAST(? AS DATETIME2(0))   AS start_time_utc
 ) AS source
     ON target.game_url = source.game_url
 WHEN MATCHED THEN
@@ -53,7 +54,16 @@ WHEN MATCHED THEN
         pgn = source.pgn,
         needs_review = source.needs_review,
         review_reason = source.review_reason,
-        last_seen_at = source.fetched_at
+        last_seen_at = source.fetched_at,
+        start_time_utc = source.start_time_utc,
+        -- Binary comparison, because "bxc4" and "Bxc4" are two different moves.
+        pgn_changed_at_utc = CASE
+            WHEN COALESCE(target.pgn, N'') COLLATE Latin1_General_BIN2
+                <> COALESCE(source.pgn, N'') COLLATE Latin1_General_BIN2
+              OR COALESCE(target.player_color, N'') <> COALESCE(source.player_color, N'')
+                THEN source.fetched_at
+            ELSE target.pgn_changed_at_utc
+        END
 WHEN NOT MATCHED THEN
     INSERT (
         game_url,
@@ -80,7 +90,8 @@ WHEN NOT MATCHED THEN
         needs_review,
         review_reason,
         first_fetched_at,
-        last_seen_at
+        last_seen_at,
+        start_time_utc
     )
     VALUES (
         source.game_url,
@@ -107,6 +118,7 @@ WHEN NOT MATCHED THEN
         source.needs_review,
         source.review_reason,
         source.fetched_at,
-        source.fetched_at
+        source.fetched_at,
+        source.start_time_utc
     )
 OUTPUT $action;

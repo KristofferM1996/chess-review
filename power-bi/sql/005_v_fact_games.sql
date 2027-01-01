@@ -2,6 +2,8 @@ CREATE OR ALTER VIEW report.v_fact_games AS
 WITH base AS (
     SELECT
         g.game_url,
+        g.player_username,
+        g.start_time_utc,
         g.end_time_utc,
         CASE
             WHEN g.end_time_utc IS NOT NULL THEN
@@ -44,40 +46,7 @@ WITH base AS (
             END
             AS TINYINT
         ) AS time_class_key,
-        CAST(
-            CASE
-                WHEN g.opening_name LIKE N'%London System%' THEN 1
-                WHEN g.opening_name LIKE N'Giuoco Piano%' OR g.opening_name LIKE N'Italian Game%' THEN 2
-                WHEN g.opening_name LIKE N'Queens Pawn%Zukertort%' THEN 3
-                WHEN g.opening_name LIKE N'Queens Pawn%' THEN 4
-                WHEN g.opening_name LIKE N'Kings Pawn%' THEN 5
-                WHEN g.opening_name LIKE N'Indian Game%' THEN 6
-                WHEN g.opening_name LIKE N'Englund Gambit%' THEN 7
-                WHEN g.opening_name LIKE N'Ruy Lopez%' THEN 8
-                WHEN g.opening_name LIKE N'Scotch Game%' THEN 9
-                WHEN g.opening_name LIKE N'Slav Defense%' THEN 10
-                WHEN g.opening_name LIKE N'Three Knights%' THEN 11
-                WHEN g.opening_name LIKE N'Bishops Opening%' THEN 12
-                WHEN g.opening_name LIKE N'Modern Defense%' THEN 13
-                WHEN g.opening_name LIKE N'Reti Opening%' THEN 14
-                WHEN g.opening_name LIKE N'Vienna Game%' THEN 15
-                WHEN g.opening_name LIKE N'Nimzowitsch Defense%' THEN 16
-                WHEN g.opening_name LIKE N'Van t Kruijs%' THEN 17
-                WHEN g.opening_name LIKE N'French Defense%' THEN 18
-                WHEN g.opening_name LIKE N'Queens Gambit%' THEN 19
-                WHEN g.opening_name LIKE N'English Opening%' THEN 20
-                WHEN g.opening_name LIKE N'Scandinavian Defense%' THEN 21
-                WHEN g.opening_name LIKE N'Colle System%' THEN 22
-                WHEN g.opening_name LIKE N'Kings Gambit%' THEN 23
-                WHEN g.opening_name LIKE N'Center Game%' THEN 24
-                WHEN g.opening_name LIKE N'Ponziani Opening%' THEN 25
-                WHEN g.opening_name LIKE N'Nimzowitsch Larsen%' THEN 26
-                WHEN g.opening_name LIKE N'Philidor Defense%' THEN 27
-                WHEN g.opening_name LIKE N'Sicilian Defense%' THEN 28
-                ELSE 99
-            END
-            AS SMALLINT
-        ) AS opening_key,
+        o.opening_key,
         g.eco_code,
         CAST(
             CASE g.player_color
@@ -142,38 +111,73 @@ WITH base AS (
         ) AS mistake_phase,
         a.cp_loss AS mistake_cp_loss,
         a.win_chance_drop AS mistake_win_chance_drop,
-        a.clock_remaining_seconds AS mistake_clock_remaining_sec
+        a.clock_remaining_seconds AS mistake_clock_remaining_sec,
+        a.clock_remaining_seconds / NULLIF(tc.initial_seconds, 0) AS mistake_clock_share
     FROM dbo.games AS g
-    LEFT JOIN dbo.game_analyses AS a
+    INNER JOIN dbo.v_opening_of_game AS o
+        ON o.game_url = g.game_url
+    CROSS APPLY (
+        -- "180+2" gives 180 seconds. Daily games ("1/86400") have no start time on the clock.
+        SELECT TRY_CAST(
+            LEFT(g.time_control, CHARINDEX(N'+', g.time_control + N'+') - 1) AS INT
+        ) AS initial_seconds
+    ) AS tc
+    -- Only the random sample. Games analyzed because they are new would skew the shares.
+    LEFT JOIN (
+        SELECT ca.*
+        FROM dbo.v_current_analyses AS ca
+        INNER JOIN dbo.analysis_sample AS s
+            ON s.game_url = ca.game_url
+    ) AS a
         ON a.game_url = g.game_url
+),
+session_games AS (
+    SELECT
+        b.*,
+        -- Daily games run for days, so they are not part of a session.
+        CAST(
+            CASE
+                WHEN b.is_report_included = 1
+                 AND b.end_time_utc IS NOT NULL
+                 AND COALESCE(b.time_class_key, 0) <> 4 THEN 1
+                ELSE 0
+            END
+            AS BIT
+        ) AS is_session_game
+    FROM base AS b
 ),
 session_edges AS (
     SELECT
         b.*,
-        -- Measure the 30-minute (1,800 s) gap in UTC so DST transitions never distort sessions.
         CASE
-            WHEN b.is_report_included = 0 OR b.end_time_utc IS NULL THEN NULL
+            WHEN b.is_session_game = 0 THEN NULL
             ELSE LAG(b.end_time_utc) OVER (
-                PARTITION BY b.is_report_included
+                PARTITION BY b.player_username, b.is_session_game
                 ORDER BY b.end_time_utc ASC, b.game_url ASC
             )
         END AS prev_end_time_utc,
         CASE
-            WHEN b.is_report_included = 0 OR b.end_time_utc IS NULL THEN NULL
+            WHEN b.is_session_game = 0 THEN NULL
             ELSE LAG(b.outcome) OVER (
-                PARTITION BY b.is_report_included
+                PARTITION BY b.player_username, b.is_session_game
                 ORDER BY b.end_time_utc ASC, b.game_url ASC
             )
         END AS raw_prev_outcome
-    FROM base AS b
+    FROM session_games AS b
 ),
 session_flags AS (
     SELECT
         e.*,
         CASE
-            WHEN e.is_report_included = 0 OR e.end_time_utc IS NULL THEN 0
+            WHEN e.is_session_game = 0 THEN 0
+            -- A new session starts after a pause of more than 30 minutes (1,800 s), from the
+            -- end of one game to the start of the next. UTC keeps summer time out of it.
             WHEN e.prev_end_time_utc IS NULL
-              OR DATEDIFF(SECOND, e.prev_end_time_utc, e.end_time_utc) > 1800 THEN 1
+              OR DATEDIFF(
+                    SECOND,
+                    e.prev_end_time_utc,
+                    COALESCE(e.start_time_utc, e.end_time_utc)
+                 ) > 1800 THEN 1
             ELSE 0
         END AS is_new_session
     FROM session_edges AS e
@@ -182,10 +186,10 @@ session_ids AS (
     SELECT
         f.*,
         CASE
-            WHEN f.is_report_included = 1 AND f.end_time_utc IS NOT NULL THEN
+            WHEN f.is_session_game = 1 THEN
                 SUM(f.is_new_session) OVER (
-                    PARTITION BY f.is_report_included
-                    ORDER BY f.end_time_utc ASC, f.game_url ASC
+                    PARTITION BY f.is_session_game
+                    ORDER BY f.player_username ASC, f.end_time_utc ASC, f.game_url ASC
                     ROWS UNBOUNDED PRECEDING
                 )
             ELSE NULL
@@ -204,9 +208,14 @@ final_facts AS (
             ELSE NULL
         END AS game_in_session,
         CASE
-            WHEN s.is_report_included = 1 AND s.time_class_key IS NOT NULL AND s.end_time_utc IS NOT NULL THEN
+            WHEN s.is_report_included = 1 AND s.time_class_key IS NOT NULL
+             AND s.end_time_utc IS NOT NULL AND s.player_rating IS NOT NULL THEN
                 ROW_NUMBER() OVER (
-                    PARTITION BY s.is_report_included, s.time_class_key
+                    PARTITION BY
+                        s.player_username,
+                        s.is_report_included,
+                        s.time_class_key,
+                        CASE WHEN s.player_rating IS NULL THEN 0 ELSE 1 END
                     ORDER BY s.end_time_utc DESC, s.game_url DESC
                 )
             ELSE NULL
@@ -348,5 +357,28 @@ SELECT
             ELSE 4
         END
         AS TINYINT
-    ) AS mistake_clock_bucket_sort
+    ) AS mistake_clock_bucket_sort,
+    mistake_clock_share,
+    CAST(
+        CASE
+            WHEN mistake_clock_share IS NULL THEN N'No clock'
+            WHEN mistake_clock_share < 0.25  THEN N'Under 25%'
+            WHEN mistake_clock_share < 0.50  THEN N'25–50%'
+            WHEN mistake_clock_share < 0.75  THEN N'50–75%'
+            WHEN mistake_clock_share < 0.90  THEN N'75–90%'
+            ELSE N'90% or more'
+        END
+        AS NVARCHAR(20)
+    ) AS mistake_clock_share_bucket,
+    CAST(
+        CASE
+            WHEN mistake_clock_share IS NULL THEN 99
+            WHEN mistake_clock_share < 0.25  THEN 1
+            WHEN mistake_clock_share < 0.50  THEN 2
+            WHEN mistake_clock_share < 0.75  THEN 3
+            WHEN mistake_clock_share < 0.90  THEN 4
+            ELSE 5
+        END
+        AS TINYINT
+    ) AS mistake_clock_share_bucket_sort
 FROM final_facts;

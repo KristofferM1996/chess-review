@@ -140,7 +140,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'First major mistake by opening family (min. 10 games)'"
+                  "Value": "'First big mistake by opening (min. 10 games)'"
                 }
               }
             },
@@ -177,8 +177,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Share in moves 1–10: Bishop''s 80%, Italian 62%, Scotch 62% and London 18%'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Opening Phase"
                 }
               }
             },

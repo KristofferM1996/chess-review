@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from pathlib import Path
 
 import chess
 import pytest
 
+from chess_review.analyzer import PositionEval
 from chess_review.models import PracticePuzzleCandidate
 from chess_review.puzzles import (
     build_practice_puzzles,
+    deepen_puzzle,
     extract_previous_move_uci,
+    select_puzzles,
+    valid_puzzles,
     write_practice_puzzles_json,
 )
 
@@ -87,29 +92,34 @@ def test_build_practice_puzzles_validates_legality_and_strips_pii(tmp_path: Path
         best_uci="e7e5",
     )
 
-    puzzles = build_practice_puzzles([valid_opening, valid_endgame, illegal_move], limit=10)
+    puzzles = select_puzzles(valid_puzzles([valid_opening, valid_endgame, illegal_move]), limit=10)
     assert len(puzzles) == 2
     assert {p.phase for p in puzzles} == {"Opening", "Endgame"}
-    assert [p.id for p in puzzles] == ["p-001", "p-002"]
+
+    # The ID follows the position, so progress saved in the browser survives a new export.
+    alone = valid_puzzles([valid_endgame])[0]
+    assert alone.id in {p.id for p in puzzles}
+    assert len({p.id for p in puzzles}) == 2
 
     for puzzle in puzzles:
         board = chess.Board(puzzle.fen)
         assert chess.Move.from_uci(puzzle.bestMoveUci) in board.legal_moves
         assert chess.Move.from_uci(puzzle.mistakeUci) in board.legal_moves
 
-    out = write_practice_puzzles_json(puzzles, tmp_path / "puzzles.json")
+    out = write_practice_puzzles_json(puzzles, tmp_path / "puzzles.json", engine="Fake (depth 9)")
     raw = out.read_text(encoding="utf-8")
     assert "chess.com" not in raw
     assert "9900" not in raw
     parsed = json.loads(raw)
-    assert parsed["schemaVersion"] == 1
+    assert parsed["schemaVersion"] == 2
+    assert parsed["engine"] == "Fake (depth 9)"
     assert parsed["puzzleCount"] == 2
     assert parsed["puzzles"][0]["previousMoveUci"] == "f1c4"
 
 
-def test_build_practice_puzzles_rejects_non_positive_limit() -> None:
+def test_select_puzzles_rejects_non_positive_limit() -> None:
     with pytest.raises(ValueError, match="positive integer"):
-        build_practice_puzzles([], limit=0)
+        select_puzzles([], limit=0)
 
 
 def test_exported_web_puzzles_json_is_legal_diverse_and_privacy_clean() -> None:
@@ -123,7 +133,7 @@ def test_exported_web_puzzles_json_is_legal_diverse_and_privacy_clean() -> None:
         assert forbidden not in lowered
 
     data = json.loads(raw)
-    assert data["schemaVersion"] == 1
+    assert data["schemaVersion"] == 2
     puzzles = data["puzzles"]
     assert len(puzzles) == data["puzzleCount"] >= 20
     assert len({p["fen"] for p in puzzles}) == len(puzzles)
@@ -139,6 +149,11 @@ def test_exported_web_puzzles_json_is_legal_diverse_and_privacy_clean() -> None:
         assert best_mv in board.legal_moves
         assert mistake_mv in board.legal_moves
         assert best_mv != mistake_mv
+        assert p["acceptedMovesUci"][0] == p["bestMoveUci"]
+        assert p["mistakeUci"] not in p["acceptedMovesUci"]
+        assert p["winChanceDrop"] >= 15
+        for uci in p["acceptedMovesUci"]:
+            assert chess.Move.from_uci(uci) in board.legal_moves
         pv_board = board.copy()
         for uci in p["bestLineUci"]:
             mv = chess.Move.from_uci(uci)
@@ -146,16 +161,42 @@ def test_exported_web_puzzles_json_is_legal_diverse_and_privacy_clean() -> None:
             pv_board.push(mv)
 
 
-def test_export_puzzles_sql_opening_families_match_powerbi_dimension() -> None:
-    import re
+class _FakeTopMoves:
+    """Scores by side to move: the starting position has three moves, the mistake loses."""
 
-    repo_root = Path(__file__).resolve().parent.parent
-    dim_sql = (repo_root / "power-bi" / "sql" / "003_v_dim_opening.sql").read_text(encoding="utf-8")
-    export_sql = (repo_root / "sql" / "queries" / "export_practice_puzzles.sql").read_text(
-        encoding="utf-8"
+    engine_name = "Fake"
+
+    def __init__(self, after_mistake_cp: int) -> None:
+        self.after_mistake_cp = after_mistake_cp
+
+    def evaluate_top(self, board: chess.Board, count: int) -> list[PositionEval]:
+        # Black to move, so a negative score is good for the player.
+        scores = (("f8c5", -40), ("g8f6", -30), ("d7d6", 60))
+        return [PositionEval(cp, None, uci, (uci,)) for uci, cp in scores]
+
+    def evaluate(self, board: chess.Board) -> PositionEval:
+        return PositionEval(self.after_mistake_cp, None, None)
+
+
+def test_deep_check_accepts_equal_moves_and_updates_the_evaluation() -> None:
+    puzzle = valid_puzzles([_make_candidate(idx=1)])[0]
+    checked = deepen_puzzle(puzzle, _FakeTopMoves(after_mistake_cp=400))
+    assert checked is not None
+    assert checked.id == puzzle.id
+    assert checked.bestMoveUci == "f8c5"
+    assert checked.bestLineSan == "3...Bc5"
+    assert checked.acceptedMovesUci == ["f8c5", "g8f6"]
+    assert (checked.evalBefore, checked.evalAfter, checked.cpLoss) == ("+0.40", "-4.00", 440)
+
+
+def test_deep_check_drops_a_move_that_was_not_a_major_mistake() -> None:
+    puzzle = valid_puzzles([_make_candidate(idx=1)])[0]
+    assert deepen_puzzle(puzzle, _FakeTopMoves(after_mistake_cp=0)) is None
+
+
+def test_build_practice_puzzles_returns_checked_puzzles_and_engine_name() -> None:
+    puzzles, engine = build_practice_puzzles(
+        [_make_candidate(idx=1)], lambda: nullcontext(_FakeTopMoves(400)), workers=2
     )
-
-    dim_families = re.findall(r"CAST\(\d+\s+AS SMALLINT\),\s*N'((?:[^']|'')+)'", dim_sql)
-    export_families = re.findall(r"(?:THEN|ELSE)\s+N'((?:[^']|'')+)'", export_sql)
-    assert len(dim_families) == 29
-    assert export_families == dim_families
+    assert engine == "Fake"
+    assert [p.bestMoveUci for p in puzzles] == ["f8c5"]

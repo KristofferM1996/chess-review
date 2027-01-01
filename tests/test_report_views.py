@@ -14,7 +14,13 @@ from chess_review.chesscom_client import parse_archive_url
 from chess_review.db import SqlServerRepository
 from chess_review.models import GameAnalysisResult, ParsedGame
 from chess_review.parser import parse_game
-from chess_review.sql_loader import REPORT_SQL_ROOT, list_report_sql_files, load_report_sql
+from chess_review.sql_loader import (
+    REPORT_SQL_ROOT,
+    SQL_ROOT,
+    list_report_sql_files,
+    load_report_sql,
+    load_sql,
+)
 from tests.fixtures import SAMPLE_DRAW_PGN, SAMPLE_LOSS_PGN, SAMPLE_WIN_PGN, make_game_payload
 
 FORBIDDEN_VIEW_COLUMNS = frozenset({"opponent_username", "player_username", "game_url", "pgn"})
@@ -32,15 +38,19 @@ def test_report_sql_files_exist_and_follow_privacy_and_key_consistency() -> None
         "006_v_data_quality.sql",
     ]
 
-    dim_opening_sql = load_report_sql(REPORT_SQL_ROOT / "003_v_dim_opening.sql")
-    fact_sql = load_report_sql(REPORT_SQL_ROOT / "005_v_fact_games.sql")
+    # The report and the practice page must take opening families from the same view.
+    families = re.findall(
+        r"\(\s*(\d+), N'((?:[^']|'')+)',\s*N'([^']+)'\)", load_sql("views/v_opening_families.sql")
+    )
+    assert len({key for key, _, _ in families}) == len({name for _, name, _ in families}) == 28
+    sql_with_rules = [
+        path.name
+        for path in [*SQL_ROOT.rglob("*.sql"), *files]
+        if "Giuoco Piano" in path.read_text(encoding="utf-8")
+    ]
+    assert sql_with_rules == ["v_opening_families.sql"]
 
-    dim_keys = {int(m) for m in re.findall(r"CAST\((\d+)\s+AS SMALLINT\)", dim_opening_sql)}
-    # Every opening_key emitted by the CASE in v_fact_games must exist in v_dim_opening.
-    fact_opening_block = fact_sql.split("AS opening_key", 1)[0].rsplit("CASE", 1)[1]
-    fact_keys = {int(m) for m in re.findall(r"(?:THEN|ELSE)\s+(\d+)", fact_opening_block)}
-    assert fact_keys.issubset(dim_keys)
-    assert 99 in dim_keys
+    fact_sql = load_report_sql(REPORT_SQL_ROOT / "005_v_fact_games.sql")
 
     # Ensure final SELECT of v_fact_games does not project forbidden columns.
     final_select = fact_sql.rsplit("SELECT", 1)[1]
@@ -60,13 +70,9 @@ def test_power_bi_theme_dax_and_recipe_are_valid_and_contain_no_local_paths() ->
     for required_measure in (
         "Games =",
         "Score % =",
-        "Win % =",
-        "Draw % =",
-        "Loss % =",
         "White Score % =",
         "Black Score % =",
         "White - Black Gap (pp) =",
-        "Avg Rating Diff =",
         "Expected Score (Elo) % =",
         "Score vs Expected (pp) =",
         "Latest Rating =",
@@ -75,9 +81,32 @@ def test_power_bi_theme_dax_and_recipe_are_valid_and_contain_no_local_paths() ->
         assert required_measure in dax_text
     assert "HASONEVALUE" in dax_text
 
+    # The copies for reading and for TMDL view must be the same as the model.
+    def measures(text: str) -> list[tuple[str, str]]:
+        found = re.findall(
+            r"^\t+measure '?([^=\n]+?)'? =(.*?)^\t+(?:formatString|displayFolder):",
+            text,
+            re.M | re.S,
+        )
+        return sorted((name, " ".join(body.split())) for name, body in found)
+
+    model_dir = pbi_root / "chess-review.SemanticModel" / "definition"
+    in_model = measures((model_dir / "tables" / "_Measures.tmdl").read_text(encoding="utf-8"))
+    assert len(in_model) > 50
+    assert in_model == measures((pbi_root / "dax" / "measures.tmdl").read_text(encoding="utf-8"))
+    dax_words = " ".join(dax_text.split())
+    for name, body in in_model:
+        assert f"{name} = {body}" in dax_words, name
+
+    # Nothing may depend on the dates or the server of one person.
+    assert "DATE ( 20" not in dax_text
+    for table in (model_dir / "tables").glob("report*.tmdl"):
+        assert "Sql.Database(SqlServer, DatabaseName)" in table.read_text(encoding="utf-8")
+
     recipe_text = (pbi_root / "BUILD.md").read_text(encoding="utf-8")
     assert "C:\\Users\\" not in recipe_text
-    assert "Part 1" in recipe_text
+    assert "SqlServer" in recipe_text
+    assert "DatabaseName" in recipe_text
     assert "PBIP" in recipe_text
 
 
@@ -141,11 +170,19 @@ def test_pbip_project_layout_references_relationships_and_privacy() -> None:
                 )
             rects.append((visual["name"], x, y, w, h))
 
-            def assert_valid_refs(node: object) -> None:
+            aliases = {
+                source["Name"]: source["Entity"]
+                for item in visual.get("filterConfig", {}).get("filters", [])
+                for source in item.get("filter", {}).get("From", [])
+            }
+
+            def assert_valid_refs(node: object, aliases: dict[str, str] = aliases) -> None:
                 if isinstance(node, dict):
                     col = node.get("Column")
                     if isinstance(col, dict):
-                        ent = col["Expression"]["SourceRef"]["Entity"]
+                        source = col["Expression"]["SourceRef"]
+                        # Filters name the table once and then use an alias.
+                        ent = source.get("Entity") or aliases[source["Source"]]
                         prop = col["Property"]
                         assert ent in tables, f"Unknown entity {ent}"
                         assert prop in tables[ent]["columns"], f"{ent}.{prop}"
@@ -229,7 +266,8 @@ def test_localdb_report_views_match_dbo_games_dst_sessions_and_openings() -> Non
             player_username="alice_chess",
             archive=archive_jan,
         ),
-        # 3. Winter game 3 (+31 min -> NEW session #2, game_in_session=1, First in session, Blitz)
+        # 3. Winter game 3: ends 31 min after game 2, but started after a pause of 25 min,
+        #    so it is still session #1.
         parse_game(
             make_game_payload(
                 url="https://www.chess.com/game/live/710003",
@@ -239,7 +277,7 @@ def test_localdb_report_views_match_dbo_games_dst_sessions_and_openings() -> Non
                 black_user="dave_bishop",
                 black_rating=1320,
                 black_result="agreed",
-                pgn=SAMPLE_DRAW_PGN,
+                pgn='[UTCDate "2026.01.15"]\n[UTCTime "10:40:00"]\n' + SAMPLE_DRAW_PGN,
                 time_class="blitz",
                 rated=True,
                 end_time=1768473960,  # 2026-01-15 10:46:00 UTC (31 min after game 2)
@@ -306,6 +344,7 @@ def test_localdb_report_views_match_dbo_games_dst_sessions_and_openings() -> Non
 
         cur = repo._conn.cursor()
         try:
+            cur.execute("DELETE FROM dbo.analysis_sample;")
             cur.execute("DELETE FROM dbo.lichess_uploads;")
             cur.execute("DELETE FROM dbo.lichess_studies;")
             cur.execute("DELETE FROM dbo.game_analyses;")
@@ -347,6 +386,15 @@ def test_localdb_report_views_match_dbo_games_dst_sessions_and_openings() -> Non
                 analyzed_at_utc=fixed_now,
             )
         )
+        # The report only shows analyses of games in the random sample.
+        rows = repo.fetch_all("SELECT COUNT(*) FROM report.v_fact_games WHERE is_analyzed = 1;")
+        assert rows == [(0,)]
+        repo.extend_analysis_sample("alice_chess", 10, fixed_now)
+        rows = repo.fetch_all(
+            "SELECT mistake_clock_share, mistake_clock_share_bucket "
+            "FROM report.v_fact_games WHERE is_analyzed = 1;"
+        )
+        assert rows == [(0.85, "75–90%")]
 
         cur = repo._conn.cursor()
         try:
@@ -426,8 +474,8 @@ def test_localdb_report_views_match_dbo_games_dst_sessions_and_openings() -> Non
             assert included_rows == [
                 (1, 1, "First in session", "Win", "London System", True, False, None),
                 (1, 2, "After Win", "Loss", "Italian Game", True, True, "Middlegame"),
-                (2, 1, "First in session", "Draw", "Other / Unclassified", False, False, None),
-                (3, 1, "First in session", "Win", "Queen's Pawn (Zukertort)", True, False, None),
+                (1, 3, "After Loss", "Draw", "Other / Unclassified", False, False, None),
+                (2, 1, "First in session", "Win", "Queen's Pawn (Zukertort)", True, False, None),
             ]
 
             # 7. Data quality summary view reconciles inclusions and opening coverage.
@@ -470,10 +518,10 @@ def test_docs_er_diagrams_and_markdown_links_stay_in_sync() -> None:
     md_paths = [
         repo_root / "README.md",
         repo_root / "web" / "README.md",
-        repo_root / "docs" / "data-model.md",
-        repo_root / "docs" / "azure-architecture.md",
-        repo_root / "power-bi" / "BUILD.md",
+        *sorted((repo_root / "docs").glob("*.md")),
+        *sorted((repo_root / "power-bi").glob("*.md")),
     ]
+    assert len(md_paths) >= 8
     for md_path in md_paths:
         text = md_path.read_text(encoding="utf-8")
         assert r"\$" not in text, f"Found escaped dollar sign in {md_path.name}"

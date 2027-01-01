@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type DragEvent, type ReactElement } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+} from "react";
 import {
   getBoardPieces,
   getCheckedKingSquare,
@@ -10,6 +17,9 @@ import type { BoardArrow, PieceColor } from "../types";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"] as const;
 const RANKS = ["8", "7", "6", "5", "4", "3", "2", "1"] as const;
+
+/** A shorter movement is a click with an unsteady hand. */
+const DRAG_START_PX = 6;
 
 const PIECE_NAMES: Record<string, string> = {
   p: "Pawn",
@@ -58,9 +68,19 @@ export function ChessBoard({
     to: string;
   } | null>(null);
 
+  const [drag, setDrag] = useState<{
+    square: string;
+    x: number;
+    y: number;
+    size: number;
+  } | null>(null);
+  const justDragged = useRef(false);
+  const stopDrag = useRef<() => void>(() => {});
+
   useEffect(() => {
     setSelectedSquare(null);
     setPendingPromotion(null);
+    return () => stopDrag.current();
   }, [fen, interactive]);
 
   useEffect(() => {
@@ -135,30 +155,49 @@ export function ChessBoard({
     }
   }
 
-  function handleDragStart(e: DragEvent<HTMLButtonElement>, square: string): void {
-    if (!interactive) {
-      e.preventDefault();
+  // Pointer events work for both mouse and touch. HTML drag and drop does not work on phones.
+  function handlePointerDown(e: ReactPointerEvent, square: string): void {
+    justDragged.current = false;
+    if (!interactive || e.button !== 0 || pieces.get(square)?.color !== playerShort) {
       return;
     }
-    const piece = pieces.get(square);
-    if (!piece || piece.color !== playerShort) {
-      e.preventDefault();
-      return;
-    }
-    e.dataTransfer.setData("text/plain", square);
-    e.dataTransfer.effectAllowed = "move";
-    setSelectedSquare(square);
-  }
+    const start = { x: e.clientX, y: e.clientY };
+    const size = e.currentTarget.getBoundingClientRect().width;
+    const controller = new AbortController();
+    stopDrag.current = () => {
+      controller.abort();
+      setDrag(null);
+    };
 
-  function handleDrop(e: DragEvent<HTMLButtonElement>, targetSquare: string): void {
-    e.preventDefault();
-    if (!interactive) {
-      return;
+    function onPointerMove(move: PointerEvent): void {
+      const distance = Math.hypot(move.clientX - start.x, move.clientY - start.y);
+      if (!justDragged.current && distance < DRAG_START_PX) {
+        return;
+      }
+      justDragged.current = true;
+      setSelectedSquare(square);
+      setDrag({ square, x: move.clientX, y: move.clientY, size });
     }
-    const fromSquare = e.dataTransfer.getData("text/plain") || selectedSquare;
-    if (fromSquare) {
-      attemptMove(fromSquare, targetSquare);
+
+    function onPointerUp(up: PointerEvent): void {
+      stopDrag.current();
+      if (!justDragged.current) {
+        return;
+      }
+      const target = document
+        .elementFromPoint(up.clientX, up.clientY)
+        ?.closest<HTMLElement>("[data-square]")?.dataset.square;
+      if (target) {
+        attemptMove(square, target);
+      } else {
+        setSelectedSquare(null);
+      }
     }
+
+    const { signal } = controller;
+    window.addEventListener("pointermove", onPointerMove, { signal });
+    window.addEventListener("pointerup", onPointerUp, { signal });
+    window.addEventListener("pointercancel", () => stopDrag.current(), { signal });
   }
 
   return (
@@ -170,7 +209,7 @@ export function ChessBoard({
             const piece = pieces.get(square);
             const fileIndex = FILES.indexOf(file);
             const rankNumber = Number(rank);
-            const isLight = (fileIndex + rankNumber) % 2 === 1;
+            const isLight = (fileIndex + rankNumber) % 2 === 0;
             const isSelected = selectedSquare === square;
             const isLegal = legalTargets.has(square);
             const isLastMove =
@@ -204,16 +243,14 @@ export function ChessBoard({
                 data-square={square}
                 aria-label={label}
                 aria-pressed={isSelected}
-                draggable={canDrag}
-                onClick={() => handleSquareClick(square)}
-                onDragStart={(e) => handleDragStart(e, square)}
-                onDragEnd={() => setSelectedSquare(null)}
-                onDragOver={(e) => {
-                  if (interactive) {
-                    e.preventDefault();
+                onPointerDown={(e) => handlePointerDown(e, square)}
+                onClick={() => {
+                  // A drag that ends on the square it started from also gives a click.
+                  if (!justDragged.current) {
+                    handleSquareClick(square);
                   }
+                  justDragged.current = false;
                 }}
-                onDrop={(e) => handleDrop(e, square)}
               >
                 {colIdx === 0 && (
                   <span className="coord coord-rank" aria-hidden="true">
@@ -225,7 +262,9 @@ export function ChessBoard({
                     {file}
                   </span>
                 )}
-                {piece && <ChessPieceSvg color={piece.color} type={piece.type} />}
+                {piece && drag?.square !== square && (
+                  <ChessPieceSvg color={piece.color} type={piece.type} />
+                )}
                 {isLegal && (
                   <span
                     className={piece ? "legal-capture-ring" : "legal-move-dot"}
@@ -297,6 +336,16 @@ export function ChessBoard({
           </svg>
         )}
       </div>
+
+      {drag && pieces.has(drag.square) && (
+        <div
+          className="dragged-piece"
+          style={{ left: drag.x, top: drag.y, width: drag.size, height: drag.size }}
+          aria-hidden="true"
+        >
+          <ChessPieceSvg color={playerShort} type={pieces.get(drag.square)!.type} />
+        </div>
+      )}
 
       {pendingPromotion && (
         <div

@@ -1,0 +1,10 @@
+expression SqlServer = "(localdb)\MSSQLLocalDB" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 1c87b769-2394-5bd8-a8c6-e3278648ef06
+
+	annotation PBI_ResultType = Text
+
+expression DatabaseName = "ChessReview" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 8de2e7c8-eaa7-508d-b920-9ac182307cc7
+
+	annotation PBI_ResultType = Text
+

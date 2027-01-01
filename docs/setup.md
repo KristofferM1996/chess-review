@@ -66,6 +66,7 @@ Useful CLI flags:
 - `--init-db` creates the LocalDB database (if needed) and applies ordered `dbo.*` migrations and `report.*` Power BI views
 - `--dry-run` previews database inserts and Lichess uploads without writing to SQL or posting to Lichess
 - `--analyze --limit N [--stratified] [--depth D] [--workers W]` runs Stockfish on unanalyzed lost games
+- `--analyze --outcome all` also analyzes wins and draws, and `--reanalyze` runs games again that have an older analysis
 - `--publish --limit N` publishes analyzed mistakes to Lichess and reconciles studies
 - `--game-url URL`, `--skip-sync`, `--archive YYYY-MM`, `--ignore-etag` control scope
 - `--status`, `--show-review`, `--reconcile` inspect local DB state, flagged records, and differences from Lichess
@@ -74,23 +75,25 @@ Useful CLI flags:
 ## Tests
 
 ```powershell
-# Python (ruff + 100 offline tests)
+# Python: format, lint, types and tests
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m mypy
 .\.venv\Scripts\python.exe -m pytest
 
-# Web (strict TypeScript + 14 Vitest tests + production Vite build)
+# Web: types, tests, build, and a run through the page in Chrome
 cd web
 npm ci
 npm run typecheck
 npm test
 npm run build
+npm run test:e2e
 ```
 
-The Python tests run without internet, Stockfish, Azure or SQL Server, and use made-up players and games. The web tests also check all 60 positions. [GitHub Actions](../.github/workflows/ci.yml) runs both on every push, and checks the Azure templates.
+The Python tests run without internet, Stockfish, Azure or SQL Server, and use made-up players and games. The web tests also check all 60 positions. [GitHub Actions](../.github/workflows/ci.yml) runs everything on every push, also with a real SQL Server and Stockfish, and checks the Azure templates. The exact package versions are in [`constraints.txt`](../constraints.txt).
 
-These tests use a real database and a real Stockfish, and are optional:
+These tests use a real database and a real Stockfish, and are optional on your own PC. **Use a separate test database, because the tests empty it:**
 
 ```powershell
 $env:LOCALDB_TEST_CONNECTION_STRING = "Server=(localdb)\MSSQLLocalDB;Database=ChessReview_Test;Trusted_Connection=yes;Encrypt=no"
