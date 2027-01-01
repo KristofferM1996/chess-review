@@ -49,3 +49,5 @@ I compare about 30 openings at once, so one or two can look clear by chance. The
 Games that were still playable at the end are not counted, for example when I lost on time in an even position. That is 29, 27 and 21 games.
 
 The middlegame decides most of my losses. The result about time holds, but the opening matters less than the first mistakes suggest.
+
+**I make big mistakes when I win, too.** I also analysed my latest 200 wins and 100 draws. I made at least one big mistake in 157 of the wins (79%) and 95 of the draws, against 486 of the 500 losses (97%). These are my newest games and not a random sample, so they are not in the report.

@@ -114,7 +114,7 @@ az functionapp deployment source config-zip `
 ```
 
 ### Worth knowing
-- **Not deployed yet:** Application Insights, the e-mail alert and the storage setting below are in the template, but were added after the first deployment.
+- **Logs:** Application Insights keeps the logs for 30 days, with a limit of 0.1 GB a day.
 - **E-mail when a run fails:** add `alertEmail="<your-email>"` in step 4.
 - **Storage without a key:** the storage account for Azure Functions is the only part that uses a key. `passwordlessStorage=true` replaces it with the identity of the app. I have not tested this with this hosting plan, so it is off by default.
 - **Linux Managed Identity token acquisition (`chess_review/db.py`):** Azure Functions on Linux exposes Managed Identity via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` rather than VM IMDS (`169.254.169.254`). `SqlServerRepository.connect()` fetches an Entra ID token from `IDENTITY_ENDPOINT` (with transient retries) for `https://database.windows.net/` and passes it via `SQL_COPT_SS_ACCESS_TOKEN (1256)` to `mssql-python`, with automatic retries on transient `40613` and `TCP Provider: Timeout error [258]` Serverless auto-pause wakeups.
