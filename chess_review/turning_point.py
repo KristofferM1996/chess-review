@@ -3,6 +3,9 @@
 The analyzer stops at the first major mistake, which naturally comes early. This check follows
 the same games to the end and finds the last move where the position was still playable.
 
+Some games are lost on time or resigned while the position is still playable. No move decided
+those, so they are counted separately.
+
 Run it with `python -m chess_review.turning_point`. It only reads from the database.
 """
 
@@ -30,10 +33,10 @@ WORKERS = max(1, (os.cpu_count() or 2) // 2)
 
 SAMPLE_SQL = """
 SELECT g.pgn, g.player_color, a.mistake_ply
-FROM dbo.games AS g
-INNER JOIN dbo.game_analyses AS a ON a.game_url = g.game_url
-WHERE g.player_username = ? AND g.rules = N'chess' AND g.rated = 1
-  AND g.needs_review = 0 AND g.outcome = N'loss'
+FROM dbo.analysis_sample AS s
+INNER JOIN dbo.games AS g ON g.game_url = s.game_url
+INNER JOIN dbo.v_current_analyses AS a ON a.game_url = g.game_url
+WHERE g.player_username = ?
 """
 
 
@@ -47,29 +50,44 @@ class MoveChance:
     clock_seconds: float | None
 
 
-def my_chances(pgn: str, player_color: str, evaluator: PositionEvaluator) -> list[MoveChance]:
+@dataclass(frozen=True)
+class GameChances:
+    """My winning chance before each of my moves, and in the final position."""
+
+    moves: list[MoveChance]
+    final: float
+
+
+def my_chances(pgn: str, player_color: str, evaluator: PositionEvaluator) -> GameChances:
     game = chess.pgn.read_game(io.StringIO(pgn))
     if game is None:
-        return []
+        return GameChances([], 0.0)
     board = game.board()
     my_turn = chess.WHITE if player_color == "white" else chess.BLACK
     chances = []
+
+    def my_chance(position: chess.Board) -> float:
+        return winning_chance_percent(*_player_pov(evaluator.evaluate(position), player_color))
+
     for ply, node in enumerate(game.mainline(), start=1):
         if board.turn == my_turn:
-            chance = winning_chance_percent(*_player_pov(evaluator.evaluate(board), player_color))
+            chance = my_chance(board)
             phase = classify_game_phase(board, board.fullmove_number)
             chances.append(MoveChance(ply, chance, phase, node.clock()))
         board.push(node.move)
-    return chances
+    return GameChances(chances, 0.0 if board.is_checkmate() else my_chance(board))
 
 
-def last_playable_move(chances: list[MoveChance], limit: float) -> MoveChance | None:
-    """Return my last move from a position where my winning chance was at least `limit`."""
-    return next((move for move in reversed(chances) if move.chance >= limit), None)
+def deciding_move(game: GameChances, limit: float) -> MoveChance | None:
+    """Return my last move from a playable position, if the position was lost after it."""
+    if game.final >= limit:
+        return None
+    return next((move for move in reversed(game.moves) if move.chance >= limit), None)
 
 
-def summarize(games: list[tuple[int | None, list[MoveChance]]], limit: float) -> str:
-    turning = [(first, last_playable_move(chances, limit)) for first, chances in games]
+def summarize(games: list[tuple[int | None, GameChances]], limit: float) -> str:
+    still_playable = sum(game.final >= limit for _, game in games)
+    turning = [(first, deciding_move(game, limit)) for first, game in games]
     found = [(first, move) for first, move in turning if move is not None]
     if not found:
         return f"Limit {limit:.0f}%: no games"
@@ -86,24 +104,24 @@ def summarize(games: list[tuple[int | None, list[MoveChance]]], limit: float) ->
         f"first mistake decided it {share(same, len(with_mistake))}, "
         + ", ".join(f"{p} {share(phases[p], len(found))}" for p in ("opening", "middlegame"))
         + f", endgame {share(phases['endgame'], len(found))}, "
-        f"more than 2 min left {share(sum(c >= 120 for c in clocks), len(clocks))}"
+        f"more than 2 min left {share(sum(c >= 120 for c in clocks), len(clocks))}. "
+        f"Not counted: {still_playable} games that were still playable at the end"
     )
 
 
 def main() -> int:  # pragma: no cover - needs the database and Stockfish
-    import mssql_python
-
     from chess_review.config import load_settings
+    from chess_review.db import SqlServerRepository
 
     settings = load_settings(require_username=True, require_db=True, require_stockfish=True)
-    connection = mssql_python.connect(settings.sql_connection_string)
-    cursor = connection.cursor()
-    cursor.execute(SAMPLE_SQL, (settings.chesscom_username,))
-    rows = [tuple(row) for row in cursor.fetchall()]
-    connection.close()
+    stockfish_path = settings.stockfish_path
+    assert settings.sql_connection_string is not None
+    assert stockfish_path is not None
+    with SqlServerRepository.connect(settings.sql_connection_string) as repo:
+        rows = repo.fetch_all(SAMPLE_SQL, (settings.chesscom_username,))
 
-    def work(part: list[tuple]) -> list[tuple[int | None, list[MoveChance]]]:
-        with StockfishEvaluator(settings.stockfish_path, depth=settings.analysis_depth) as engine:
+    def work(part: list[tuple]) -> list[tuple[int | None, GameChances]]:
+        with StockfishEvaluator(stockfish_path, depth=settings.analysis_depth) as engine:
             return [(first, my_chances(pgn, color, engine)) for pgn, color, first in part]
 
     with ThreadPoolExecutor(WORKERS) as pool:

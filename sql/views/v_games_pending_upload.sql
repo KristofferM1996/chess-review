@@ -30,7 +30,7 @@ SELECT
     u.lichess_study_id,
     COALESCE(u.attempt_count, 0) AS attempt_count
 FROM dbo.games AS g
-INNER JOIN dbo.game_analyses AS a
+INNER JOIN dbo.v_current_analyses AS a
     ON a.game_url = g.game_url
 LEFT JOIN dbo.lichess_uploads AS u
     ON u.game_url = g.game_url

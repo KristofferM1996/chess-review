@@ -7,7 +7,7 @@ interface HeaderBannerProps {
   accuracy: number | null;
   currentStreak: number;
   bestStreak: number;
-  finished: number;
+  started: number;
   onResetStats: () => void;
 }
 
@@ -18,7 +18,7 @@ export function HeaderBanner({
   accuracy,
   currentStreak,
   bestStreak,
-  finished,
+  started,
   onResetStats,
 }: HeaderBannerProps): ReactElement {
   return (
@@ -55,7 +55,7 @@ export function HeaderBanner({
             <span className="stat-value">{currentStreak}</span>
             <span className="stat-label">Streak</span>
           </div>
-          {finished > 0 && (
+          {started > 0 && (
             <button
               type="button"
               className="btn-banner-reset"

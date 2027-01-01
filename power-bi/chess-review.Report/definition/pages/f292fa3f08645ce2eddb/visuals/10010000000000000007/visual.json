@@ -5,7 +5,7 @@
     "x": 24,
     "y": 256,
     "z": 1020,
-    "height": 466,
+    "height": 558,
     "width": 1112,
     "tabOrder": 1020
   },
@@ -233,8 +233,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Monthly average rating on a continuous timeline (Daily n = 10 omitted unless selected above)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Rating"
                 }
               }
             },

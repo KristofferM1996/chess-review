@@ -1,4 +1,4 @@
-@description('Azure region for all resources (Norway East recommended for Oslo latency and data residency).')
+@description('Azure region for all resources (Sweden Central worked on the free trial; Norway East gave no quota for the Consumption plan).')
 param location string = resourceGroup().location
 
 @description('Short unique environment suffix used to construct globally unique names.')
@@ -31,17 +31,44 @@ param dailyLimit int = 10
 @description('Optional developer client IPv4 address for initial schema setup (leave empty to skip).')
 param developerClientIp string = ''
 
+@description('Use the managed identity instead of a key for the Functions storage account. Not tested together with zip deploy and remote build on Linux Consumption.')
+param passwordlessStorage bool = false
+
+@description('E-mail address for an alert when a run fails (leave empty for no alert).')
+param alertEmail string = ''
+
 var prefix = 'chessrev'
 var sqlServerName = 'sql-${prefix}-${environmentSuffix}'
 var sqlDatabaseName = 'ChessReview'
 var keyVaultName = 'kv-${prefix}-${take(environmentSuffix, 10)}'
-var storageAccountName = toLower('st${prefix}${take(environmentSuffix, 12)}')
+var storageAccountName = take(toLower('st${prefix}${replace(environmentSuffix, '-', '')}'), 24)
 var planName = 'asp-${prefix}-${environmentSuffix}'
 var functionAppName = 'func-${prefix}-${environmentSuffix}'
+var insightsName = 'appi-${prefix}-${environmentSuffix}'
 
 // Built-in Azure RBAC role definition IDs
 var roleKeyVaultSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
 var roleKeyVaultSecretsOfficer = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
+// Blob Data Owner, Queue Data Contributor and Table Data Contributor
+var storageRoles = [
+  'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+  '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
+  '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
+]
+
+var storageSettings = passwordlessStorage
+  ? [
+      {
+        name: 'AzureWebJobsStorage__accountName'
+        value: storageAccount.name
+      }
+    ]
+  : [
+      {
+        name: 'AzureWebJobsStorage'
+        value: 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storageAccount.listKeys().keys[0].value}'
+      }
+    ]
 
 // 1. Storage Account for Azure Functions Linux Consumption (Y1) host state and timer leases
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
@@ -55,6 +82,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
+    allowSharedKeyAccess: !passwordlessStorage
   }
 }
 
@@ -145,6 +173,81 @@ resource appServicePlan 'Microsoft.Web/serverfarms@2024-04-01' = {
   }
 }
 
+// Logs are kept for 30 days. The daily cap is far above normal use and stops a loop from costing money.
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: 'log-${prefix}-${environmentSuffix}'
+  location: location
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+    workspaceCapping: {
+      dailyQuotaGb: json('0.1')
+    }
+  }
+}
+
+resource insights 'Microsoft.Insights/components@2020-02-02' = {
+  name: insightsName
+  location: location
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logs.id
+  }
+}
+
+resource alertGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+  name: 'ag-${prefix}-${environmentSuffix}'
+  location: 'global'
+  properties: {
+    groupShortName: prefix
+    enabled: true
+    emailReceivers: [
+      {
+        name: 'owner'
+        emailAddress: alertEmail
+        useCommonAlertSchema: true
+      }
+    ]
+  }
+}
+
+resource failedRunAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(alertEmail)) {
+  name: 'alert-${prefix}-failed-run'
+  location: 'global'
+  properties: {
+    description: 'A run failed, or the systems did not match.'
+    severity: 2
+    enabled: true
+    scopes: [
+      insights.id
+    ]
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'FailedRuns'
+          criterionType: 'StaticThresholdCriterion'
+          metricNamespace: 'microsoft.insights/components'
+          metricName: 'requests/failed'
+          operator: 'GreaterThan'
+          threshold: 0
+          timeAggregation: 'Count'
+        }
+      ]
+    }
+    actions: [
+      {
+        actionGroupId: alertGroup.id
+      }
+    ]
+  }
+}
+
 // 6. Function App with System-Assigned Managed Identity, Key Vault reference, and passwordless SQL
 resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
   name: functionAppName
@@ -160,7 +263,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
       linuxFxVersion: 'Python|3.12'
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
-      appSettings: [
+      appSettings: concat(storageSettings, [
         {
           name: 'FUNCTIONS_EXTENSION_VERSION'
           value: '~4'
@@ -178,8 +281,8 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           value: 'true'
         }
         {
-          name: 'AzureWebJobsStorage'
-          value: 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storageAccount.listKeys().keys[0].value}'
+          name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+          value: insights.properties.ConnectionString
         }
         {
           name: 'CHESSCOM_USERNAME'
@@ -209,7 +312,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'DAILY_LIMIT'
           value: string(dailyLimit)
         }
-      ]
+      ])
     }
   }
 }
@@ -224,6 +327,18 @@ resource kvSecretsUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' 
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleKeyVaultSecretsUser)
   }
 }
+
+resource storageRoleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
+  for role in storageRoles: if (passwordlessStorage) {
+    name: guid(storageAccount.id, functionApp.id, role)
+    scope: storageAccount
+    properties: {
+      principalId: functionApp.identity.principalId
+      principalType: 'ServicePrincipal'
+      roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role)
+    }
+  }
+]
 
 // Allow the human owner to add/rotate the `lichess-token` secret in this RBAC-only Key Vault
 resource kvAdminSecretsOfficerRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

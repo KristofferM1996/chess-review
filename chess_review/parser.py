@@ -74,6 +74,14 @@ def _parse_end_time_utc(value: Any) -> datetime | None:
         return None
 
 
+def _parse_start_time_utc(pgn_headers: dict[str, str]) -> datetime | None:
+    raw = f"{pgn_headers.get('UTCDate', '')} {pgn_headers.get('UTCTime', '')}"
+    try:
+        return datetime.strptime(raw, "%Y.%m.%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
 def _strip_move_suffix(opening_name: str) -> str:
     stripped = MOVE_SUFFIX_PATTERN.sub("", opening_name).strip()
     return stripped if stripped else opening_name
@@ -185,8 +193,9 @@ def parse_game(
     if end_time_utc is None:
         reasons.append("Missing or invalid end_time")
 
-    white = raw_game.get("white") if isinstance(raw_game.get("white"), dict) else {}
-    black = raw_game.get("black") if isinstance(raw_game.get("black"), dict) else {}
+    raw_white, raw_black = raw_game.get("white"), raw_game.get("black")
+    white = raw_white if isinstance(raw_white, dict) else {}
+    black = raw_black if isinstance(raw_black, dict) else {}
     white_user = _clean_str(white.get("username"), max_length=100)
     black_user = _clean_str(black.get("username"), max_length=100)
 
@@ -289,6 +298,7 @@ def parse_game(
         pgn=pgn_text,
         needs_review=needs_review,
         review_reason=review_reason,
+        start_time_utc=_parse_start_time_utc(pgn_headers),
     )
 
 

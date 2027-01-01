@@ -31,6 +31,7 @@ const SAMPLE_PUZZLE: PracticePuzzle = {
   bestMoveSan: "Nf6",
   bestLineSan: "3...Nf6 4.d3 Bc5",
   bestLineUci: ["g8f6", "d2d3", "f8c5"],
+  acceptedMovesUci: ["g8f6"],
   evalBefore: "+0.15",
   evalAfter: "-2.40",
   cpLoss: 255,
@@ -53,6 +54,7 @@ const ENDGAME_PUZZLE: PracticePuzzle = {
   bestMoveSan: "Qa8#",
   bestLineSan: "35.Qa8#",
   bestLineUci: ["f3a8"],
+  acceptedMovesUci: ["f3a8"],
   evalBefore: "+#1",
   evalAfter: "+3.20",
   cpLoss: 900,
@@ -75,6 +77,7 @@ const PROMOTION_PUZZLE: PracticePuzzle = {
   bestMoveSan: "e8=Q",
   bestLineSan: "42.e8=Q",
   bestLineUci: ["e7e8q"],
+  acceptedMovesUci: ["e7e8q"],
   evalBefore: "+8.50",
   evalAfter: "+1.20",
   cpLoss: 730,
@@ -166,13 +169,20 @@ describe("puzzleEngine", () => {
   it("filters by phase, opening, time class, and respects pinned puzzle in unsolved mode", () => {
     const all = [SAMPLE_PUZZLE, ENDGAME_PUZZLE];
     const progress: ProgressMap = {
-      "p-001": { status: "solved", firstTry: true, attempts: 1 },
+      "p-001": {
+        status: "solved",
+        firstTry: true,
+        attempts: 1,
+        missed: false,
+        box: 1,
+        dueAt: 1000,
+      },
     };
 
     expect(
       filterPuzzles(
         all,
-        { phase: "Endgame", openingFamily: "All", timeClass: "All", onlyUnsolved: false },
+        { phase: "Endgame", openingFamily: "All", timeClass: "All", onlyUnsolved: false, onlyDue: false },
         progress
       ).map((p) => p.id)
     ).toEqual(["p-002"]);
@@ -180,7 +190,7 @@ describe("puzzleEngine", () => {
     expect(
       filterPuzzles(
         all,
-        { phase: "All", openingFamily: "All", timeClass: "All", onlyUnsolved: true },
+        { phase: "All", openingFamily: "All", timeClass: "All", onlyUnsolved: true, onlyDue: false },
         progress
       ).map((p) => p.id)
     ).toEqual(["p-002"]);
@@ -189,11 +199,15 @@ describe("puzzleEngine", () => {
     expect(
       filterPuzzles(
         all,
-        { phase: "All", openingFamily: "All", timeClass: "All", onlyUnsolved: true },
+        { phase: "All", openingFamily: "All", timeClass: "All", onlyUnsolved: true, onlyDue: false },
         progress,
         "p-001"
       ).map((p) => p.id)
     ).toEqual(["p-001", "p-002"]);
+
+    const due = { phase: "All", openingFamily: "All", timeClass: "All", onlyUnsolved: false, onlyDue: true } as const;
+    expect(filterPuzzles(all, due, progress, null, 999)).toEqual([]);
+    expect(filterPuzzles(all, due, progress, null, 1000).map((p) => p.id)).toEqual(["p-001"]);
   });
 
   it("validates every exported puzzle in public/puzzles.json end-to-end with chess.js", () => {
@@ -214,6 +228,11 @@ describe("puzzleEngine", () => {
       );
       expect(solvedEval?.status, `${puzzle.id} bestMove`).toBe("solved");
       expect(solvedEval?.playedSan).toBe(puzzle.bestMoveSan);
+
+      expect(puzzle.acceptedMovesUci[0]).toBe(puzzle.bestMoveUci);
+      for (const uci of puzzle.acceptedMovesUci) {
+        expect(applySingleUci(puzzle.fen, uci), `${puzzle.id} ${uci}`).not.toBeNull();
+      }
 
       const blunderEval = evaluateMove(
         puzzle,

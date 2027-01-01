@@ -316,6 +316,13 @@ body {
   background: #f8fafc;
 }
 
+.eval-side {
+  display: block;
+  font-size: 0.56rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 .eval-label {
   position: absolute;
   left: 50%;
@@ -419,10 +426,21 @@ body {
 
 .sq-draggable {
   cursor: grab;
+  touch-action: none;
 }
 
 .sq-draggable:active {
   cursor: grabbing;
+}
+
+.dragged-piece {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .piece-svg {

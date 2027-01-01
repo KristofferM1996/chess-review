@@ -6,6 +6,7 @@ interface FilterBarProps {
   totalPuzzles: number;
   filteredCount: number;
   openingOptions: Array<[string, number]>;
+  dueCount?: number;
   hasDaily?: boolean;
   onChange: (next: FilterState) => void;
 }
@@ -15,6 +16,7 @@ export function FilterBar({
   totalPuzzles,
   filteredCount,
   openingOptions,
+  dueCount = 0,
   hasDaily = false,
   onChange,
 }: FilterBarProps): ReactElement {
@@ -81,6 +83,18 @@ export function FilterBar({
             }
           />
           <span>Unsolved only</span>
+        </label>
+
+        <label
+          className="toggle-unsolved"
+          title="Puzzles come back after a while, and sooner if you needed help"
+        >
+          <input
+            type="checkbox"
+            checked={filters.onlyDue}
+            onChange={(e) => onChange({ ...filters, onlyDue: e.target.checked })}
+          />
+          <span>To repeat ({dueCount})</span>
         </label>
 
         <span className="filter-count">

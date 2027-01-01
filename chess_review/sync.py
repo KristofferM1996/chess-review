@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 from chess_review.chesscom_client import ChessComClient
 from chess_review.db import GameRepository
-from chess_review.models import ArchiveSyncState, SyncSummary
+from chess_review.models import ArchiveReconciliationRow, ArchiveSyncState, SyncSummary
 from chess_review.parser import parse_archive_games
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,55 @@ def _normalize_archive_filter(archive_filter: str | None) -> tuple[int, int] | N
     if not (1 <= month <= 12):
         raise ValueError("archive_filter month must be between 01 and 12.")
     return year, month
+
+
+def reconcile_database(
+    repo: GameRepository, summary: SyncSummary, player_username: str
+) -> list[ArchiveReconciliationRow]:
+    """Compare the monthly archives with the stored games and add the totals to the summary."""
+    rows = repo.reconcile_player(player_username)
+    summary.discrepancies = [row for row in rows if row.count_diff != 0]
+    counts = repo.count_player_games(player_username)
+    reconciled_total = sum(row.stored_game_count for row in rows)
+    if reconciled_total != counts.total_games:
+        summary.extra_discrepancies.append(
+            f"Archive view total ({reconciled_total}) disagrees with dbo.games total "
+            f"({counts.total_games})"
+        )
+    summary.total_games_in_db = counts.total_games
+    summary.total_losses_in_db = counts.loss_games
+    summary.total_needs_review_in_db = counts.needs_review_games
+    summary.review_reasons_in_db = repo.get_review_reason_summary(player_username)
+    return rows
+
+
+def record_run_result(
+    repo: GameRepository,
+    run_id: int,
+    summary: SyncSummary,
+    *,
+    finished_at: datetime,
+    error: Exception | None = None,
+) -> None:
+    """Write the result to dbo.sync_runs. A run with discrepancies has failed."""
+    message = str(error) if error is not None else None
+    if message is None and summary.discrepancy_count > 0:
+        message = f"Reconciliation found {summary.discrepancy_count} discrepancies."
+    repo.finish_sync_run(
+        run_id,
+        finished_at=finished_at,
+        status="failed" if message is not None else "completed",
+        archives_checked=summary.archives_checked,
+        archives_not_modified=summary.archives_not_modified,
+        games_fetched=summary.games_fetched,
+        games_inserted=summary.games_inserted,
+        games_updated=summary.games_updated,
+        games_analyzed=summary.games_analyzed,
+        games_sent=summary.games_sent,
+        games_needs_review=summary.games_needs_review_in_run,
+        discrepancy_count=summary.discrepancy_count,
+        error_message=message,
+    )
 
 
 def run_sync(
@@ -136,8 +185,7 @@ def run_sync(
                 )
 
         if not dry_run and repo is not None:
-            reconciliation_rows = repo.reconcile_player(normalized_player)
-            summary.discrepancies = [row for row in reconciliation_rows if row.count_diff != 0]
+            reconciliation_rows = reconcile_database(repo, summary, normalized_player)
 
             if filter_ym is None:
                 synced_urls = {row.archive_url for row in reconciliation_rows}
@@ -148,54 +196,14 @@ def run_sync(
                             "from dbo.archive_sync"
                         )
 
-            counts = repo.count_player_games(normalized_player)
-            reconciled_total = sum(row.stored_game_count for row in reconciliation_rows)
-            if reconciled_total != counts.total_games:
-                summary.extra_discrepancies.append(
-                    f"Archive view total ({reconciled_total}) disagrees with dbo.games total "
-                    f"({counts.total_games})"
-                )
-
-            summary.total_games_in_db = counts.total_games
-            summary.total_losses_in_db = counts.loss_games
-            summary.total_needs_review_in_db = counts.needs_review_games
-            summary.review_reasons_in_db = repo.get_review_reason_summary(normalized_player)
-
             if run_id is not None:
-                repo.finish_sync_run(
-                    run_id,
-                    finished_at=clock(),
-                    status="completed",
-                    archives_checked=summary.archives_checked,
-                    archives_not_modified=summary.archives_not_modified,
-                    games_fetched=summary.games_fetched,
-                    games_inserted=summary.games_inserted,
-                    games_updated=summary.games_updated,
-                    games_analyzed=summary.games_analyzed,
-                    games_sent=summary.games_sent,
-                    games_needs_review=summary.games_needs_review_in_run,
-                    discrepancy_count=summary.discrepancy_count,
-                )
+                record_run_result(repo, run_id, summary, finished_at=clock())
 
         return summary
     except Exception as exc:
         if not dry_run and repo is not None and run_id is not None:
             try:
-                repo.finish_sync_run(
-                    run_id,
-                    finished_at=clock(),
-                    status="failed",
-                    archives_checked=summary.archives_checked,
-                    archives_not_modified=summary.archives_not_modified,
-                    games_fetched=summary.games_fetched,
-                    games_inserted=summary.games_inserted,
-                    games_updated=summary.games_updated,
-                    games_analyzed=summary.games_analyzed,
-                    games_sent=summary.games_sent,
-                    games_needs_review=summary.games_needs_review_in_run,
-                    discrepancy_count=summary.discrepancy_count,
-                    error_message=str(exc),
-                )
+                record_run_result(repo, run_id, summary, finished_at=clock(), error=exc)
             except Exception:
                 logger.exception("Failed to record sync run failure in database.")
         raise

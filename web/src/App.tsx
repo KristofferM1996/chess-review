@@ -37,7 +37,7 @@ interface AppProps {
 
 export function App({ initialPuzzles }: AppProps): ReactElement {
   const [puzzles, setPuzzles] = useState<PracticePuzzle[]>(initialPuzzles ?? []);
-  const [engineLabel, setEngineLabel] = useState<string>("Stockfish 19 (depth 12)");
+  const [engineLabel, setEngineLabel] = useState<string>("Stockfish");
   const [loading, setLoading] = useState<boolean>(!initialPuzzles);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -46,10 +46,18 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
     openingFamily: "All",
     timeClass: "All",
     onlyUnsolved: false,
+    onlyDue: false,
   });
 
-  const { progress, stats, recordSolved, recordRevealed, resetProgress } =
-    usePuzzleProgress();
+  const {
+    progress,
+    stats,
+    recordMiss,
+    recordSolved,
+    recordRevealed,
+    resetProgress,
+  } = usePuzzleProgress(puzzles);
+  const engineName = engineLabel.split(" (")[0];
   const [activePuzzleId, setActivePuzzleId] = useState<string | null>(
     initialPuzzles?.[0]?.id ?? null
   );
@@ -80,7 +88,7 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
         const data = (await response.json()) as PuzzleDataset;
         if (!cancelled) {
           setPuzzles(data.puzzles);
-          setEngineLabel(data.engine || "Stockfish 19 (depth 12)");
+          setEngineLabel(data.engine || "Stockfish");
           setActivePuzzleId(data.puzzles[0]?.id ?? null);
           setLoading(false);
         }
@@ -194,15 +202,14 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
       if (evaluation.status === "solved") {
         setWrongFen(null);
         setWrongMove(null);
-        setInspectMode("pv");
-        setPvStep(Math.min(1, pvSteps.length));
+        // The engine line starts with the best move, so it does not fit another good move.
+        const playedBest = evaluation.playedUci === activePuzzle.bestMoveUci;
+        setInspectMode(playedBest ? "pv" : "compare");
+        setPvStep(playedBest ? Math.min(1, pvSteps.length) : 0);
         setPinnedPuzzleId(activePuzzle.id);
-        recordSolved(
-          activePuzzle.id,
-          nextAttempts === 1 && hintLevel === 0,
-          nextAttempts
-        );
+        recordSolved(activePuzzle.id, nextAttempts);
       } else {
+        recordMiss(activePuzzle.id);
         setWrongFen(evaluation.resultingFen);
         setWrongMove({ from, to });
       }
@@ -211,8 +218,8 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
       activePuzzle,
       isCompleted,
       attemptsOnCurrent,
-      hintLevel,
       pvSteps.length,
+      recordMiss,
       recordSolved,
     ]
   );
@@ -221,8 +228,14 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
     if (!activePuzzle || isCompleted) {
       return;
     }
-    if (hintLevel === 0) {
+    if (wrongFen !== null || hintLevel === 0) {
+      // Put the piece back first, so the hint is shown on the right position.
+      setAttemptStatus("idle");
+      setLastPlayedSan(null);
+      setWrongFen(null);
+      setWrongMove(null);
       setHintLevel(1);
+      recordMiss(activePuzzle.id);
       return;
     }
     setHintLevel(2);
@@ -231,18 +244,21 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
     setWrongMove(null);
     setInspectMode("pv");
     setPvStep(Math.min(1, pvSteps.length));
+    setPinnedPuzzleId(activePuzzle.id);
     recordRevealed(activePuzzle.id, attemptsOnCurrent);
   }, [
     activePuzzle,
     isCompleted,
     hintLevel,
+    wrongFen,
     pvSteps.length,
     attemptsOnCurrent,
+    recordMiss,
     recordRevealed,
   ]);
 
   const handleRetry = useCallback(() => {
-    if (activePuzzle && progress[activePuzzle.id]?.status === "solved") {
+    if (activePuzzle && progress[activePuzzle.id]) {
       setPinnedPuzzleId(activePuzzle.id);
     }
     setAttemptStatus("idle");
@@ -253,16 +269,6 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
     setPvStep(0);
     setHintLevel(0);
   }, [activePuzzle, progress]);
-
-  const handleRetryWithHint = useCallback(() => {
-    setAttemptStatus("idle");
-    setLastPlayedSan(null);
-    setWrongFen(null);
-    setWrongMove(null);
-    setInspectMode("pv");
-    setPvStep(0);
-    setHintLevel(1);
-  }, []);
 
   const handleSelectInspectMode = useCallback(
     (mode: InspectMode) => {
@@ -289,6 +295,9 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
       if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      if (document.querySelector("[role='dialog']")) {
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -432,7 +441,7 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
         accuracy={stats.accuracy}
         currentStreak={stats.currentStreak}
         bestStreak={stats.bestStreak}
-        finished={stats.finished}
+        started={stats.started}
         onResetStats={() => {
           resetProgress();
           setPinnedPuzzleId(null);
@@ -445,6 +454,7 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
         totalPuzzles={puzzles.length}
         filteredCount={filteredPuzzles.length}
         openingOptions={openingOptions}
+        dueCount={stats.due}
         hasDaily={puzzles.some((p) => p.timeClass === "Daily")}
         onChange={(next) => {
           setFilters(next);
@@ -462,7 +472,7 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
 
       <main className="workspace">
         {loading && (
-          <div className="empty-card">Loading anonymized Stockfish 19 puzzles…</div>
+          <div className="empty-card">Loading puzzles…</div>
         )}
 
         {!loading && loadError && (
@@ -474,22 +484,25 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
         {!loading && !loadError && !activePuzzle && (
           <div className="empty-card">
             <p>
-              {filters.onlyUnsolved
-                ? "All puzzles matching the current filters are solved!"
-                : "No puzzles match the current filters."}
+              {filters.onlyDue
+                ? "Nothing to repeat right now. Solved puzzles come back later."
+                : filters.onlyUnsolved
+                  ? "All puzzles matching the current filters are solved!"
+                  : "No puzzles match the current filters."}
             </p>
             <button
               type="button"
               className="btn-primary"
               onClick={() => {
                 setFilters(
-                  filters.onlyUnsolved
-                    ? { ...filters, onlyUnsolved: false }
+                  filters.onlyUnsolved || filters.onlyDue
+                    ? { ...filters, onlyUnsolved: false, onlyDue: false }
                     : {
                         phase: "All",
                         openingFamily: "All",
                         timeClass: "All",
                         onlyUnsolved: false,
+                        onlyDue: false,
                       }
                 );
                 setActivePuzzleId(null);
@@ -497,7 +510,9 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
                 resetBoardState();
               }}
             >
-              {filters.onlyUnsolved ? "Show solved puzzles" : "Clear filters"}
+              {filters.onlyUnsolved || filters.onlyDue
+                ? "Show all puzzles"
+                : "Clear filters"}
             </button>
           </div>
         )}
@@ -643,6 +658,7 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
             >
               <CoachPanel
                 puzzle={activePuzzle}
+                engineName={engineName}
                 attemptStatus={attemptStatus}
                 lastPlayedSan={lastPlayedSan}
                 hintLevel={hintLevel}
@@ -653,7 +669,6 @@ export function App({ initialPuzzles }: AppProps): ReactElement {
                 showBestArrow={arrows.some((a) => a.color === "teal")}
                 showBlunderArrow={arrows.some((a) => a.color === "crimson")}
                 onHint={handleHint}
-                onRetryWithHint={handleRetryWithHint}
                 onRetry={handleRetry}
                 onFlip={() => setFlipped((v) => !v)}
                 onSelectInspectMode={handleSelectInspectMode}

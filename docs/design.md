@@ -19,7 +19,7 @@ flowchart LR
     Pipeline <--> SF["Stockfish 19"]
     Pipeline --> SQL["SQL Server or Azure SQL<br/>dbo.* and report.*"]
     Pipeline -- "check first, then send" --> Lichess["Private Lichess study"]
-    SQL -- "no usernames, links or PGN" --> PBI["Power BI<br/>4 pages, 57 DAX measures"]
+    SQL -- "no usernames, links or PGN" --> PBI["Power BI<br/>4 pages in DAX"]
     SQL -- "60 anonymous positions" --> Web["Practice page<br/>React and TypeScript"]
 ```
 
@@ -44,7 +44,7 @@ flowchart LR
 
 **Sweden instead of Norway.** I checked the subscription before creating anything. The free trial did not allow the service I needed in Norway East, but it did in Sweden Central. Using it kept the spending limit on. See [the Azure setup](azure-architecture.md).
 
-**The rules for the report live in SQL.** Time zones, sessions and opening groups are calculated in [the views](../power-bi/sql/), where they can be tested. Openings are ranked by points won or lost in total, not by the average. See [the data model](data-model.md).
+**The rules for the report live in SQL.** Time zones, sessions and opening groups are calculated in [the views](../power-bi/sql/), where they can be tested. Openings are compared with my average for the same colour, and ranked by points won or lost in total. See [the data model](data-model.md).
 
 ## The first run in Azure
 
@@ -65,7 +65,7 @@ After this, the program was set to run every day at 04:00 UTC and analyse up to 
 
 **[Find the better move in your browser](https://kristofferm1996.github.io/chess-review/)**
 
-The page has 60 positions from games I lost. It tells you if you found Stockfish's move, the move I played, or another legal move. Afterwards you can compare the moves with arrows or play through the better line. It remembers your progress in the browser.
+The page has 60 positions from games I lost. It accepts Stockfish's move and any move that is about as good, and tells you if you chose the one I played. Positions you missed come back later. Afterwards you can compare the moves with arrows or play through the better line. It remembers your progress in the browser.
 
 The code is in [`web/`](../web/). The positions are exported without usernames, links or game files, and each one is checked with `python-chess`.
 
@@ -82,7 +82,7 @@ The code is in [`web/`](../web/). The positions are exported without usernames, 
 |---|---|
 | [`chess_review/`](../chess_review/) | The Python program |
 | [`sql/`](../sql/) | Database tables, views and queries |
-| [`power-bi/`](../power-bi/) | The report, its SQL views and DAX measures, and [a guide to building it](../power-bi/BUILD.md) |
+| [`power-bi/`](../power-bi/) | The report, its SQL views and DAX measures, and [how to open and check it](../power-bi/BUILD.md) |
 | [`infra/`](../infra/) | Bicep templates for Azure |
 | [`azure_function/`](../azure_function/) | The daily run in Azure |
 | [`web/`](../web/) | The practice page |

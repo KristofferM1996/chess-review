@@ -31,7 +31,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "Muted bars = game volume (n)  •  Navy line = Score % on a shared 38%–62% scale  •  KPIs verify Elo-adjusted performance",
+                    "value": "Bars = number of games  •  Line = score on a shared 38%–62% scale  •  Differences are against Elo, with 95% margins",
                     "textStyle": {
                       "fontSize": "10.5pt",
                       "color": "#CBD5E1"

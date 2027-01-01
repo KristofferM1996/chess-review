@@ -1,0 +1,35 @@
+table Findings
+	lineageTag: 5863c932-bb4d-57c9-88db-e60273a8e445
+
+	column Topic
+		dataType: string
+		lineageTag: 2399633f-7563-592b-847d-51552bd2f02e
+		summarizeBy: none
+		sourceColumn: Topic
+		sortByColumn: Order
+
+		annotation SummarizationSetBy = Automatic
+
+	column Order
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 7deb0d5e-0821-52c1-8b39-1f68d37d97c2
+		summarizeBy: none
+		sourceColumn: Order
+
+		annotation SummarizationSetBy = Automatic
+
+	partition Findings = m
+		mode: import
+		source =
+				let
+				    Source = #table(
+				        type table [Order = Int64.Type, Topic = text],
+				        {{1, "Rating"}, {2, "As Black"}, {3, "As White"}, {4, "After a loss"}, {5, "Mistakes"}}
+				    )
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

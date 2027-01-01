@@ -5,115 +5,159 @@
     "x": 1154,
     "y": 528,
     "z": 1022,
-    "height": 194,
+    "height": 286,
     "width": 742,
     "tabOrder": 1022
   },
   "visual": {
-    "visualType": "textbox",
-    "objects": {
-      "general": [
-        {
-          "properties": {
-            "paragraphs": [
-              {
-                "textRuns": [
-                  {
-                    "value": "Key Findings & Data Hygiene",
-                    "textStyle": {
-                      "fontWeight": "bold",
-                      "fontSize": "12.5pt",
-                      "color": "#1B365D"
-                    }
-                  }
-                ]
-              },
-              {
-                "textRuns": [
-                  {
-                    "value": "•  Rating calibration: ",
-                    "textStyle": {
-                      "fontWeight": "bold",
-                      "fontSize": "10pt",
-                      "color": "#0F172A"
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Findings"
                     }
                   },
-                  {
-                    "value": "49.5% actual score matches 49.5% Elo expectation (−0.0 pp) across Rapid, Blitz & Bullet.",
-                    "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#334155"
-                    }
-                  }
-                ]
+                  "Property": "Topic"
+                }
               },
-              {
-                "textRuns": [
-                  {
-                    "value": "•  Opening impact (Rate × Vol): ",
-                    "textStyle": {
-                      "fontWeight": "bold",
-                      "fontSize": "10pt",
-                      "color": "#0F172A"
+              "queryRef": "Findings.Topic",
+              "nativeQueryRef": "Topic"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
                     }
                   },
-                  {
-                    "value": "Black vs. Scotch (−41.6 pts, n=286) & Italian (−40.4 pts, n=887) are the two largest leaks; White Zukertort adds +121.6 pts.",
-                    "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#334155"
-                    }
-                  }
-                ]
+                  "Property": "Finding"
+                }
               },
-              {
-                "textRuns": [
-                  {
-                    "value": "•  Time & tilt (Elo-adjusted): ",
-                    "textStyle": {
-                      "fontWeight": "bold",
-                      "fontSize": "10pt",
-                      "color": "#0F172A"
-                    }
-                  },
-                  {
-                    "value": "Morning beats Evening by +3.4 pp; After Loss (−0.4 pp) ≈ After Win (+0.2 pp) — no tilt signal.",
-                    "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#334155"
-                    }
-                  }
-                ]
-              },
-              {
-                "textRuns": [
-                  {
-                    "value": "•  Data scope & Stockfish: ",
-                    "textStyle": {
-                      "fontWeight": "bold",
-                      "fontSize": "10pt",
-                      "color": "#0F172A"
-                    }
-                  },
-                  {
-                    "value": "8,650 of 8,696 DB rows included (46 excluded), 95.3% classified; Stockfish (n=500): 94.7% of first mistakes pre-endgame, 92.4% with >2m left.",
-                    "textStyle": {
-                      "fontSize": "10pt",
-                      "color": "#334155"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
+              "queryRef": "_Measures.Finding",
+              "nativeQueryRef": "Finding",
+              "displayName": "What the numbers say"
+            }
+          ]
         }
-      ]
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Findings"
+                  }
+                },
+                "Property": "Topic"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
     },
     "visualContainerObjects": {
       "title": [
         {
           "properties": {
             "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Key findings (openings in points against my average)'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "13D"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#0F172A'"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true,
+    "objects": {
+      "columnHeaders": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "autoSizeColumnWidth": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "wordWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "values": [
+        {
+          "properties": {
+            "wordWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "total": [
+        {
+          "properties": {
+            "totals": {
               "expr": {
                 "Literal": {
                   "Value": "false"
@@ -123,103 +167,36 @@
           }
         }
       ],
-      "background": [
+      "columnWidth": [
         {
           "properties": {
-            "show": {
+            "value": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "color": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#F8FAFC'"
-                    }
-                  }
-                }
-              }
-            },
-            "transparency": {
-              "expr": {
-                "Literal": {
-                  "Value": "0D"
+                  "Value": "95D"
                 }
               }
             }
+          },
+          "selector": {
+            "metadata": "Findings.Topic"
           }
-        }
-      ],
-      "border": [
+        },
         {
           "properties": {
-            "show": {
+            "value": {
               "expr": {
                 "Literal": {
-                  "Value": "true"
-                }
-              }
-            },
-            "color": {
-              "solid": {
-                "color": {
-                  "expr": {
-                    "Literal": {
-                      "Value": "'#CBD5E1'"
-                    }
-                  }
-                }
-              }
-            },
-            "radius": {
-              "expr": {
-                "Literal": {
-                  "Value": "8D"
+                  "Value": "600D"
                 }
               }
             }
-          }
-        }
-      ],
-      "padding": [
-        {
-          "properties": {
-            "left": {
-              "expr": {
-                "Literal": {
-                  "Value": "18D"
-                }
-              }
-            },
-            "top": {
-              "expr": {
-                "Literal": {
-                  "Value": "12D"
-                }
-              }
-            },
-            "right": {
-              "expr": {
-                "Literal": {
-                  "Value": "18D"
-                }
-              }
-            },
-            "bottom": {
-              "expr": {
-                "Literal": {
-                  "Value": "10D"
-                }
-              }
-            }
+          },
+          "selector": {
+            "metadata": "_Measures.Finding"
           }
         }
       ]
-    },
-    "drillFilterOtherVisuals": true
+    }
   }
 }

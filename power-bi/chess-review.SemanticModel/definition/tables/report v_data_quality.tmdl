@@ -39,7 +39,7 @@ table 'report v_data_quality'
 		mode: import
 		source =
 				let
-				    Source = Sql.Database("(localdb)\MSSQLLocalDB", "ChessReview"),
+				    Source = Sql.Database(SqlServer, DatabaseName),
 				    report_v_data_quality = Source{[Schema="report",Item="v_data_quality"]}[Data]
 				in
 				    report_v_data_quality

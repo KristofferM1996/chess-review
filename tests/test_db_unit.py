@@ -71,10 +71,18 @@ def test_initialize_schema_applies_ordered_migrations_and_views_in_one_transacti
 
     schema_count = len(list_sql_files("schema"))
     view_count = len(list_sql_files("views"))
-    # Each schema file runs DDL + record_schema_migration, plus each view file.
-    assert len(conn.last_cursor.executed) == schema_count * 2 + view_count
+    # Two queries find the applied migrations. Each new schema file runs DDL +
+    # record_schema_migration, and every view file runs each time.
+    assert len(conn.last_cursor.executed) == 2 + schema_count * 2 + view_count
     assert conn.commits == 1
     assert conn.rollbacks == 0
+
+
+def test_initialize_schema_skips_migrations_that_are_already_applied() -> None:
+    conn = FakeConnection()
+    conn.last_cursor.fetchall = lambda: [(name,) for name in list_sql_files("schema")]
+    SqlServerRepository(conn).initialize_schema()
+    assert len(conn.last_cursor.executed) == 2 + len(list_sql_files("views"))
 
 
 def test_save_archive_and_games_commits_once_for_archive_and_all_games() -> None:
@@ -169,6 +177,10 @@ def test_connection_string_helpers_and_redaction() -> None:
     assert "Password=***" in redacted
     assert "Server=demo.database.windows.net" in redacted
 
+    # A password in braces can contain semicolons and escaped braces.
+    braces = "Server=demo;Pwd={abc;Database=x}};tail};Encrypt=yes"
+    assert redact_connection_string(braces) == "Server=demo;Pwd=***;Encrypt=yes"
+
 
 def test_all_required_sql_files_load_cleanly() -> None:
     expected_files = [
@@ -178,7 +190,17 @@ def test_all_required_sql_files_load_cleanly() -> None:
         "views/v_games_needing_review.sql",
         "views/v_games_pending_analysis.sql",
         "views/v_games_pending_upload.sql",
-        "views/v_lichess_upload_summary.sql",
+        "schema/003_sample_versions_and_monitoring.sql",
+        "schema/004_backfill_start_time.sql",
+        "views/v_current_analyses.sql",
+        "views/v_opening_families.sql",
+        "views/v_opening_of_game.sql",
+        "views/v_sample_candidates.sql",
+        "views/v_sync_run_monitor.sql",
+        "queries/extend_analysis_sample.sql",
+        "queries/get_applied_migrations.sql",
+        "queries/get_games_with_outdated_analysis.sql",
+        "queries/get_last_run.sql",
         "queries/get_archive_sync.sql",
         "queries/get_existing_game_urls.sql",
         "queries/get_review_reason_summary.sql",

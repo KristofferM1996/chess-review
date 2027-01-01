@@ -5,6 +5,7 @@ import type {
   MoveEvaluation,
   PracticePuzzle,
   ProgressMap,
+  PuzzleProgressEntry,
   PvStep,
 } from "../types";
 
@@ -74,11 +75,10 @@ export function evaluateMove(
   }
 
   const playedUci = `${move.from}${move.to}${move.promotion ?? ""}`.toLowerCase();
-  const bestUci = puzzle.bestMoveUci.trim().toLowerCase();
   const mistakeUci = puzzle.mistakeUci.trim().toLowerCase();
 
   let status: MoveEvaluation["status"] = "wrong_move";
-  if (playedUci === bestUci) {
+  if (puzzle.acceptedMovesUci.includes(playedUci)) {
     status = "solved";
   } else if (playedUci === mistakeUci) {
     status = "game_mistake";
@@ -248,11 +248,17 @@ export function formatEvalLossSummary(
   return `${cpLoss} cp loss`;
 }
 
+/** True when it is time to repeat a puzzle that was solved or shown earlier. */
+export function isDue(entry: PuzzleProgressEntry | undefined, now: number): boolean {
+  return entry?.dueAt != null && entry.dueAt <= now;
+}
+
 export function filterPuzzles(
   puzzles: PracticePuzzle[],
   filters: FilterState,
   progress: ProgressMap,
-  pinnedPuzzleId?: string | null
+  pinnedPuzzleId?: string | null,
+  now: number = Date.now()
 ): PracticePuzzle[] {
   return puzzles.filter((p) => {
     if (filters.phase !== "All" && p.phase !== filters.phase) {
@@ -269,6 +275,9 @@ export function filterPuzzles(
       progress[p.id]?.status === "solved" &&
       p.id !== pinnedPuzzleId
     ) {
+      return false;
+    }
+    if (filters.onlyDue && !isDue(progress[p.id], now) && p.id !== pinnedPuzzleId) {
       return false;
     }
     return true;

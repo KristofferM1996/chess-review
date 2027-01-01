@@ -14,12 +14,12 @@ It fetches my games from Chess.com, analyses losses with the chess engine Stockf
 
 ## What I learned about my chess
 
-- **Two openings cost me the most.** With Black, I scored 41.6 points less than my rating predicts against the Scotch Game, and 40.4 less against the Italian Game.
+- **The Scotch Game costs me the most with Black.** In 286 games I scored 30.6 points less than I usually do with Black. With White it is the Englund Gambit, with 32.4 points less in 321 games.
 - **Time pressure is rarely the reason.** In a sample of 500 lost games, 92% of the first big mistakes came with more than two minutes left.
 - **The first big mistake is rarely the whole story.** 44% of them came in the first ten moves, but only about a third decided the game. In the rest, I either got back into it or was already struggling. [I checked this](chess_review/turning_point.py) by following every game to the end.
 - **I found no sign that a loss makes me play worse.** When I keep playing, my results after a loss are almost the same as after a win.
 
-[![The openings page in Power BI compares my score with what the ratings predict](docs/images/openings.png)](docs/power-bi.md)
+[![The openings page in Power BI compares each opening with my average for the same colour](docs/images/openings.png)](docs/power-bi.md)
 
 [See all four pages of the report](docs/power-bi.md)
 
@@ -47,6 +47,7 @@ It runs on my PC, or every night in Azure.
 - **No duplicates on Lichess.** If the answer gets lost, I cannot know if the mistake was saved. The program therefore reads what is already there before it sends anything again.
 - **Not every bad move matters.** A weak move in a game that is already lost changes little. The program looks at how much the chance of winning falls, not only at the engine's score.
 - **No database password in Azure.** The program signs in with its own Azure identity, and the Lichess key is in Key Vault.
+- **Openings are compared with the same colour.** White scores better than Black in chess. Without this, every opening with Black would look too bad.
 - **Openings are ranked by total cost.** A bad result in a rare opening costs less than a small weakness in one I meet all the time.
 - **My opponents are left out.** Their names, the game links and the full games never reach Power BI or the practice page.
 
@@ -60,11 +61,22 @@ It runs on my PC, or every night in Azure.
 | [Azure](docs/azure-architecture.md) | Resources, costs, deployment and how to delete everything |
 | [Set up and test](docs/setup.md) | How to run it with your own games |
 
+## Where the numbers come from
+
+| | |
+|---|---|
+| **Date** | 1 January 2027 |
+| **Games** | 8,696 in total, and 8,650 rated games in the report |
+| **Engine** | Stockfish 19, depth 12 for the analysis and depth 20 for the practice page |
+| **A big mistake** | Costs at least two pawns and 15 percentage points of winning chance |
+| **The calculations** | [The games](power-bi/sql/005_v_fact_games.sql), [the measures](power-bi/dax/measures.dax) and [the move that decided the game](chess_review/turning_point.py) |
+
 ## Limits
 
 - The mistakes come from a random sample of 500 of my 4,227 rated losses, not from all of them.
 - A game counts as decided when my winning chance falls below 40% and never comes back. Other limits give similar answers, but not exactly the same.
-- Chess.com gives ratings after each game, not before. That makes the cost of an opening about 5% too low, but does not change which ones cost the most.
+- The report shows how uncertain each number is. I compare about 30 openings at once, so one or two can stand out by chance.
+- Chess.com gives ratings after each game, not before. That makes the cost of an opening slightly too low.
 - The nightly run in Azure is new. The first full run worked, but it does not have a long history yet.
 - Azure runs on a free trial, so the nightly run stops when the trial ends.
 - New games can take up to a day to appear in Chess.com's API.

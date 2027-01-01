@@ -11,6 +11,17 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.12", "3.13"]
+    env:
+      # A throwaway database that only exists while the tests run.
+      SA_PASSWORD: Only-For-Tests-1
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Only-For-Tests-1
+        ports:
+          - 1433:1433
 
     steps:
       - uses: actions/checkout@v7
@@ -29,8 +40,38 @@ jobs:
       - name: Lint with ruff
         run: python -m ruff check .
 
-      - name: Run offline test suite
-        run: python -m pytest
+      - name: Check types with mypy
+        run: python -m mypy
+
+      - name: Install Stockfish
+        run: sudo apt-get update && sudo apt-get install -y stockfish
+
+      - name: Create the test database
+        run: |
+          python - <<'EOF'
+          import os, time
+          import mssql_python
+
+          server = f"Server=localhost,1433;UID=sa;PWD={os.environ['SA_PASSWORD']};TrustServerCertificate=yes"
+          for attempt in range(30):
+              try:
+                  connection = mssql_python.connect(f"{server};Database=master", autocommit=True)
+                  break
+              except mssql_python.Error:
+                  if attempt == 29:
+                      raise
+                  time.sleep(2)
+          connection.cursor().execute("CREATE DATABASE ChessReview_Test")
+          EOF
+
+      - name: Run all tests, with SQL Server and Stockfish
+        env:
+          LOCALDB_TEST_CONNECTION_STRING: Server=localhost,1433;Database=ChessReview_Test;UID=sa;PWD=${{ env.SA_PASSWORD }};TrustServerCertificate=yes
+          STOCKFISH_PATH: /usr/games/stockfish
+        run: |
+          set -o pipefail
+          python -m pytest -ra | tee result.txt
+          if grep -q SKIPPED result.txt; then echo "Tests were skipped"; exit 1; fi
 
   bicep:
     name: Bicep compile & lint
@@ -77,3 +118,6 @@ jobs:
 
       - name: Production Vite build
         run: npm run build
+
+      - name: Test the page in Chrome, on desktop and phone
+        run: npm run test:e2e

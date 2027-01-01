@@ -42,12 +42,12 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Black Score vs Expected (Min 50)"
+                  "Property": "Black Opening vs My Average (pp)"
                 }
               },
-              "queryRef": "_Measures.Black Score vs Expected (Min 50)",
-              "nativeQueryRef": "Black Score vs Expected (Min 50)",
-              "displayName": "vs. Elo (pp)"
+              "queryRef": "_Measures.Black Opening vs My Average (pp)",
+              "nativeQueryRef": "Black Opening vs My Average (pp)",
+              "displayName": "vs. my average (pp)"
             }
           ]
         },
@@ -61,12 +61,27 @@
                       "Entity": "_Measures"
                     }
                   },
+                  "Property": "Black Opening 95% Range"
+                }
+              },
+              "queryRef": "_Measures.Black Opening 95% Range",
+              "nativeQueryRef": "Black Opening 95% Range",
+              "displayName": "95% range"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
                   "Property": "Black Opening Games (Min 50)"
                 }
               },
               "queryRef": "_Measures.Black Opening Games (Min 50)",
               "nativeQueryRef": "Black Opening Games (Min 50)",
-              "displayName": "Games (n)"
+              "displayName": "Games"
             },
             {
               "field": {
@@ -91,12 +106,12 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Black Net Points (Min 50)"
+                  "Property": "Black Points vs My Average"
                 }
               },
-              "queryRef": "_Measures.Black Net Points (Min 50)",
-              "nativeQueryRef": "Black Net Points (Min 50)",
-              "displayName": "Net Pts vs. Elo"
+              "queryRef": "_Measures.Black Points vs My Average",
+              "nativeQueryRef": "Black Points vs My Average",
+              "displayName": "Points"
             }
           ]
         }
@@ -111,7 +126,7 @@
                     "Entity": "_Measures"
                   }
                 },
-                "Property": "Black Score vs Expected (Min 50)"
+                "Property": "Black Opening vs My Average (pp)"
               }
             },
             "direction": "Ascending"
@@ -225,7 +240,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'As Black — Largest Elo gaps first in pp (min. 50 games)'"
+                  "Value": "'As Black — compared with my average as Black, in pp (min. 50 games)'"
                 }
               }
             },
@@ -262,8 +277,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Sorted worst to best: Scotch (−14.6 pp, n=286), Bishop''s (−13.2 pp, n=175), Nimzowitsch (−15.3 pp, n=103)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Black Openings"
                 }
               }
             },

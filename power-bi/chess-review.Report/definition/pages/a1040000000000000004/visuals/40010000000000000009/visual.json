@@ -230,7 +230,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'First major mistake by color and game phase'"
+                  "Value": "'First big mistake by color and game phase'"
                 }
               }
             },
@@ -267,8 +267,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'As Black, 52.5% (134/255) of them occur in the Opening vs. 35.5% (82/231) as White'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Color"
                 }
               }
             },

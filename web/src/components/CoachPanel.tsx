@@ -12,6 +12,7 @@ import type {
 
 interface CoachPanelProps {
   puzzle: PracticePuzzle;
+  engineName: string;
   attemptStatus: AttemptStatus;
   lastPlayedSan: string | null;
   hintLevel: 0 | 1 | 2;
@@ -22,7 +23,6 @@ interface CoachPanelProps {
   showBestArrow: boolean;
   showBlunderArrow: boolean;
   onHint: () => void;
-  onRetryWithHint: () => void;
   onRetry: () => void;
   onFlip: () => void;
   onSelectInspectMode: (mode: InspectMode) => void;
@@ -32,6 +32,7 @@ interface CoachPanelProps {
 
 export function CoachPanel({
   puzzle,
+  engineName,
   attemptStatus,
   lastPlayedSan,
   hintLevel,
@@ -42,7 +43,6 @@ export function CoachPanel({
   showBestArrow,
   showBlunderArrow,
   onHint,
-  onRetryWithHint,
   onRetry,
   onFlip,
   onSelectInspectMode,
@@ -72,8 +72,8 @@ export function CoachPanel({
             <p className="feedback-body">
               In the real game, my first big mistake happened here with{" "}
               <strong>{formatClockRemaining(puzzle.clockRemainingSec)}</strong> on
-              the clock. Click or drag a {puzzle.playerColor} piece to find
-              Stockfish&apos;s best move.
+              the clock. Click or drag a {puzzle.playerColor} piece to find a
+              better one.
             </p>
             {hintLevel === 1 && hintSquare && (
               <p className="hint-callout">
@@ -87,10 +87,17 @@ export function CoachPanel({
         {attemptStatus === "solved" && (
           <>
             <div className="feedback-heading">
-              Correct — {puzzle.bestMoveSan}!
+              Correct — {lastPlayedSan}!
             </div>
             <p className="feedback-body">
-              Stockfish 19 holds <strong>{puzzle.evalBefore}</strong>. In the
+              {lastPlayedSan !== puzzle.bestMoveSan && (
+                <>
+                  {engineName}&apos;s first choice is{" "}
+                  <strong>{puzzle.bestMoveSan}</strong>, but your move is about as
+                  good.{" "}
+                </>
+              )}
+              {engineName} holds <strong>{puzzle.evalBefore}</strong>. In the
               game, <strong>{puzzle.mistakeSan}?</strong> dropped the evaluation
               to <strong>{puzzle.evalAfter}</strong> (
               <strong>−{puzzle.winChanceDrop.toFixed(1)} pp</strong> win chance,{" "}
@@ -105,7 +112,7 @@ export function CoachPanel({
               Engine solution: {puzzle.bestMoveSan}
             </div>
             <p className="feedback-body">
-              Stockfish holds <strong>{puzzle.evalBefore}</strong>. The game
+              {engineName} holds <strong>{puzzle.evalBefore}</strong>. The game
               move <strong>{puzzle.mistakeSan}?</strong> fell to{" "}
               <strong>{puzzle.evalAfter}</strong> (
               <strong>−{puzzle.winChanceDrop.toFixed(1)} pp</strong> win chance,{" "}
@@ -132,10 +139,10 @@ export function CoachPanel({
         {attemptStatus === "wrong_move" && (
           <>
             <div className="feedback-heading">
-              Not Stockfish&apos;s top choice ({lastPlayedSan})
+              Not good enough ({lastPlayedSan})
             </div>
             <p className="feedback-body">
-              There is a sharper move in this position. Click{" "}
+              There is a clearly better move in this position. Click{" "}
               <strong>Try again</strong> or use a <strong>Hint</strong>.
             </p>
           </>
@@ -215,7 +222,7 @@ export function CoachPanel({
           <button
             type="button"
             className="btn-secondary"
-            onClick={onRetryWithHint}
+            onClick={onHint}
           >
             Hint
           </button>
@@ -234,7 +241,7 @@ export function CoachPanel({
           {showBestArrow && (
             <span className="legend-chip">
               <span className="chip-dot chip-teal" aria-hidden="true" />
-              Stockfish 19 best ({puzzle.bestMoveSan})
+              {engineName} best ({puzzle.bestMoveSan})
             </span>
           )}
           {showBlunderArrow && (

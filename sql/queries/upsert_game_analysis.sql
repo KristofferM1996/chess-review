@@ -27,7 +27,8 @@ USING (
         CAST(? AS NVARCHAR(120))  AS mistake_fen,
         CAST(? AS NVARCHAR(1000)) AS comment_text,
         CAST(? AS NVARCHAR(500))  AS analysis_note,
-        CAST(? AS DATETIME2(3))   AS analyzed_at_utc
+        CAST(? AS DATETIME2(3))   AS analyzed_at_utc,
+        CAST(? AS SMALLINT)       AS analysis_version
 ) AS source
     ON target.game_url = source.game_url
 WHEN MATCHED THEN
@@ -55,7 +56,8 @@ WHEN MATCHED THEN
         mistake_fen = source.mistake_fen,
         comment_text = source.comment_text,
         analysis_note = source.analysis_note,
-        analyzed_at_utc = source.analyzed_at_utc
+        analyzed_at_utc = source.analyzed_at_utc,
+        analysis_version = source.analysis_version
 WHEN NOT MATCHED THEN
     INSERT (
         game_url,
@@ -82,7 +84,8 @@ WHEN NOT MATCHED THEN
         mistake_fen,
         comment_text,
         analysis_note,
-        analyzed_at_utc
+        analyzed_at_utc,
+        analysis_version
     )
     VALUES (
         source.game_url,
@@ -109,5 +112,6 @@ WHEN NOT MATCHED THEN
         source.mistake_fen,
         source.comment_text,
         source.analysis_note,
-        source.analyzed_at_utc
+        source.analyzed_at_utc,
+        source.analysis_version
     );

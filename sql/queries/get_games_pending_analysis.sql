@@ -10,5 +10,6 @@ SELECT TOP (CAST(? AS INT))
     pgn
 FROM dbo.v_games_pending_analysis
 WHERE player_username = CAST(? AS NVARCHAR(100))
-  AND (CAST(? AS NVARCHAR(300)) IS NULL OR game_url = CAST(? AS NVARCHAR(300)))
+  AND game_url = COALESCE(CAST(? AS NVARCHAR(300)), game_url)
+  AND outcome = COALESCE(CAST(? AS NVARCHAR(20)), outcome)
 ORDER BY end_time_utc DESC, game_url ASC;

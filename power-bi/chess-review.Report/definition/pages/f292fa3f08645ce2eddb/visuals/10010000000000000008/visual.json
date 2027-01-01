@@ -193,7 +193,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Total omits ratings so scales are never blended (Daily n = 10 is too small for conclusions)'"
+                  "Value": "'Ratings from different time classes are never mixed, so the total has none'"
                 }
               }
             },

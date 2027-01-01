@@ -13,10 +13,12 @@ from typing import Any, Protocol
 import httpx
 
 from chess_review.models import (
+    AnalysisSettings,
     ArchiveReconciliationRow,
     ArchiveRef,
     ArchiveSyncState,
     GameAnalysisResult,
+    LastRun,
     LichessStudyState,
     ParsedGame,
     PendingAnalysisGame,
@@ -106,6 +108,12 @@ class GameRepository(Protocol):
 
     def get_status_overview(self, player_username: str) -> StatusOverview: ...
 
+    def get_last_run(self, player_username: str) -> LastRun | None: ...
+
+    def extend_analysis_sample(
+        self, player_username: str, sample_size: int, selected_at: datetime
+    ) -> None: ...
+
     def get_games_pending_analysis(
         self,
         player_username: str,
@@ -113,6 +121,8 @@ class GameRepository(Protocol):
         limit: int = 10,
         game_url: str | None = None,
         stratified: bool = False,
+        outcome: str | None = "loss",
+        outdated_for: AnalysisSettings | None = None,
     ) -> list[PendingAnalysisGame]: ...
 
     def save_game_analysis(self, result: GameAnalysisResult) -> None: ...
@@ -177,15 +187,12 @@ class GameRepository(Protocol):
     ) -> list[PracticePuzzleCandidate]: ...
 
 
+# A value in braces can hold a semicolon, and "}}" inside the braces means "}".
+_CONN_PART_RE = re.compile(r"\s*([^=;]+?)\s*=\s*(\{(?:[^}]|\}\})*\}|[^;]*)\s*(?:;|$)")
+
+
 def _parse_connection_parts(connection_string: str) -> list[tuple[str, str]]:
-    parts: list[tuple[str, str]] = []
-    for segment in connection_string.split(";"):
-        segment = segment.strip()
-        if not segment or "=" not in segment:
-            continue
-        key, value = segment.split("=", 1)
-        parts.append((key.strip(), value.strip()))
-    return parts
+    return [(key, value.strip()) for key, value in _CONN_PART_RE.findall(connection_string)]
 
 
 def redact_connection_string(connection_string: str) -> str:
@@ -403,8 +410,17 @@ class SqlServerRepository:
     def close(self) -> None:
         self._conn.close()
 
+    def fetch_all(self, sql: str, params: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
+        """Run a read-only query that is used in one place only."""
+        cursor = self._conn.cursor()
+        try:
+            cursor.execute(sql, params)
+            return [tuple(row) for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
     def initialize_schema(self) -> None:
-        """Apply all ordered T-SQL schema migrations and views atomically."""
+        """Apply new T-SQL schema migrations once, and all views every time, atomically."""
         schema_files = list_sql_files("schema")
         view_files = list_sql_files("views")
         record_migration_sql = load_sql("queries/record_schema_migration.sql")
@@ -413,7 +429,14 @@ class SqlServerRepository:
 
         cursor = self._conn.cursor()
         try:
+            cursor.execute("SELECT OBJECT_ID(N'dbo.schema_migrations', N'U');")
+            applied: set[str] = set()
+            if cursor.fetchone()[0] is not None:
+                cursor.execute(load_sql("queries/get_applied_migrations.sql"))
+                applied = {str(row[0]) for row in cursor.fetchall()}
             for schema_file in schema_files:
+                if schema_file in applied:
+                    continue
                 cursor.execute(load_sql(schema_file))
                 cursor.execute(record_migration_sql, (schema_file, now_utc))
             for view_file in view_files:
@@ -530,6 +553,7 @@ class SqlServerRepository:
                         game.needs_review,
                         game.review_reason,
                         fetched_at,
+                        game.start_time_utc,
                     ),
                 )
                 action_row = cursor.fetchone()
@@ -707,7 +731,7 @@ class SqlServerRepository:
         sql = load_sql("queries/get_status_overview.sql")
         cursor = self._conn.cursor()
         try:
-            cursor.execute(sql, (player_username,))
+            cursor.execute(sql, (player_username, player_username, player_username))
             row = cursor.fetchone()
         finally:
             cursor.close()
@@ -727,7 +751,31 @@ class SqlServerRepository:
             uploads_study_full=int(row[9]),
             uploads_needs_review=int(row[10]),
             pending_upload=int(row[11]),
+            analyses_needs_review=int(row[12]),
         )
+
+    def get_last_run(self, player_username: str) -> LastRun | None:
+        cursor = self._conn.cursor()
+        try:
+            cursor.execute(load_sql("queries/get_last_run.sql"), (player_username,))
+            row = cursor.fetchone()
+        finally:
+            cursor.close()
+        return LastRun(*row) if row is not None else None
+
+    def extend_analysis_sample(
+        self, player_username: str, sample_size: int, selected_at: datetime
+    ) -> None:
+        sql = load_sql("queries/extend_analysis_sample.sql")
+        cursor = self._conn.cursor()
+        try:
+            cursor.execute(sql, (player_username, sample_size, selected_at))
+            self._conn.commit()
+        except Exception:
+            self._conn.rollback()
+            raise
+        finally:
+            cursor.close()
 
     def get_games_pending_analysis(
         self,
@@ -736,15 +784,32 @@ class SqlServerRepository:
         limit: int = 10,
         game_url: str | None = None,
         stratified: bool = False,
+        outcome: str | None = "loss",
+        outdated_for: AnalysisSettings | None = None,
     ) -> list[PendingAnalysisGame]:
         cursor = self._conn.cursor()
         try:
-            if stratified and game_url is None:
+            if outdated_for is not None:
+                sql = load_sql("queries/get_games_with_outdated_analysis.sql")
+                cursor.execute(
+                    sql,
+                    (
+                        limit,
+                        player_username,
+                        game_url,
+                        outcome,
+                        outdated_for.engine_name,
+                        outdated_for.depth,
+                        outdated_for.blunder_threshold_cp,
+                        outdated_for.version,
+                    ),
+                )
+            elif stratified and game_url is None:
                 sql = load_sql("queries/get_games_pending_analysis_stratified.sql")
                 cursor.execute(sql, (player_username, limit))
             else:
                 sql = load_sql("queries/get_games_pending_analysis.sql")
-                cursor.execute(sql, (limit, player_username, game_url, game_url))
+                cursor.execute(sql, (limit, player_username, game_url, outcome))
             rows = cursor.fetchall()
         finally:
             cursor.close()
@@ -796,6 +861,7 @@ class SqlServerRepository:
                     result.comment_text,
                     result.analysis_note,
                     result.analyzed_at_utc,
+                    result.analysis_version,
                 ),
             )
             self._conn.commit()

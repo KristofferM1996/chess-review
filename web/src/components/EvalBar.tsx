@@ -20,7 +20,8 @@ export function EvalBar({
     : 50;
   const topIsBlack = orientation === "white";
   const topPct = topIsBlack ? 100 - whitePct : whitePct;
-  const povNote = playerColor === "white" ? "White POV" : "Black POV";
+  const side = playerColor === "white" ? "White" : "Black";
+  const povNote = `seen from ${side}`;
 
   return (
     <div
@@ -45,7 +46,10 @@ export function EvalBar({
         className={`eval-fill ${topIsBlack ? "eval-white" : "eval-black"}`}
         style={{ height: `${100 - topPct}%` }}
       />
-      <span className="eval-label">{revealed ? evalText : "?"}</span>
+      <span className="eval-label">
+        {revealed ? evalText : "?"}
+        {revealed && <span className="eval-side">{side}</span>}
+      </span>
     </div>
   );
 }

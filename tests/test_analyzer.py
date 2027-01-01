@@ -7,6 +7,7 @@ from datetime import datetime
 
 import chess
 import chess.pgn
+import pytest
 
 from chess_review.analyzer import (
     PositionEval,
@@ -312,6 +313,12 @@ def test_run_analysis_parallel_persists_all_games_safely() -> None:
             self.pending = pending
             self.analyses: dict[str, GameAnalysisResult] = {}
             self.stratified_seen = False
+            self.sample_size: int | None = None
+
+        def extend_analysis_sample(
+            self, player_username: str, sample_size: int, selected_at: datetime
+        ) -> None:
+            self.sample_size = sample_size
 
         def get_games_pending_analysis(
             self,
@@ -320,6 +327,8 @@ def test_run_analysis_parallel_persists_all_games_safely() -> None:
             limit: int = 10,
             game_url: str | None = None,
             stratified: bool = False,
+            outcome: str | None = "loss",
+            outdated_for: object = None,
         ) -> list[PendingAnalysisGame]:
             self.stratified_seen = stratified
             return [g for g in self.pending if g.player_username == player_username][:limit]
@@ -373,6 +382,78 @@ def test_run_analysis_parallel_persists_all_games_safely() -> None:
     )
 
     assert repo.stratified_seen is True
+    assert repo.sample_size == 4
     assert summary.games_analyzed == 4
     assert summary.mistakes_found == 4
     assert len(repo.analyses) == 4
+
+
+def test_parallel_workers_stop_after_an_error() -> None:
+    import threading
+    from contextlib import contextmanager
+
+    games = [
+        PendingAnalysisGame(
+            game_url=f"https://www.chess.com/game/live/4000{i:02d}",
+            player_username="alice_chess",
+            player_color="white",
+            end_time_utc=None,
+            opening_name=None,
+            eco_code=None,
+            time_class="rapid",
+            ply_count=6,
+            pgn=CLOCKED_LOSS_PGN,
+        )
+        for i in range(50)
+    ]
+    started = []
+    failed = threading.Event()
+
+    class _Repo:
+        def get_games_pending_analysis(self, *_: object, **__: object) -> list[PendingAnalysisGame]:
+            return games
+
+        def save_game_analysis(self, result: GameAnalysisResult) -> None:
+            failed.set()
+            raise RuntimeError("database is gone")
+
+    class _Evaluator:
+        engine_name = "fake"
+
+        def evaluate(self, board: chess.Board) -> PositionEval:
+            if board.ply() == 0:
+                started.append(1)
+                # Keep the other workers busy until the error has happened.
+                if len(started) > 1:
+                    failed.wait(5)
+            return PositionEval(score_white_cp=0, mate_white=None, best_move_uci="a2a3")
+
+    @contextmanager
+    def factory():
+        yield _Evaluator()
+
+    with pytest.raises(RuntimeError, match="database is gone"):
+        run_analysis_parallel(_Repo(), factory, "alice_chess", workers=3)
+    assert len(started) < 25
+
+
+def test_annotated_pgn_keeps_a_custom_start_position() -> None:
+    fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+    _, pgn = build_annotated_pgn(
+        raw_pgn=f'[SetUp "1"]\n[FEN "{fen}"]\n[Result "0-1"]\n\n1. e4 Kd7 0-1',
+        game_url="https://www.chess.com/game/live/1",
+        player_color="white",
+        mistake_ply=1,
+        mistake_move_number=1,
+        mistake_san="e4",
+        best_move_san="e3",
+        best_move_uci="e2e3",
+        comment_text="Test.",
+        opening_name=None,
+        end_time_utc=None,
+    )
+    game = chess.pgn.read_game(io.StringIO(pgn))
+    assert game is not None
+    assert not game.errors
+    assert game.board().fen() == fen
+    assert [m.uci() for m in game.mainline_moves()] == ["e2e4", "e8d7"]

@@ -23,12 +23,12 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Avg Clock at Blunder (Text)"
+                  "Property": "Avg Clock Share at Blunder %"
                 }
               },
-              "queryRef": "_Measures.Avg Clock at Blunder (Text)",
-              "nativeQueryRef": "Avg Clock at Blunder (Text)",
-              "displayName": "Avg Clock Remaining"
+              "queryRef": "_Measures.Avg Clock Share at Blunder %",
+              "nativeQueryRef": "Avg Clock Share at Blunder %",
+              "displayName": "Avg Clock Left"
             }
           ]
         }

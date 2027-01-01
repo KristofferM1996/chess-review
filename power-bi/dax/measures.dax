@@ -1,31 +1,23 @@
--- ============================================================================
--- Chess Review — DAX Measures for Power BI Desktop
--- Report title: "What can 8,696 games teach me about my chess?"
+-- All 81 DAX measures in the report, sorted by display folder.
+-- They are also in ../chess-review.SemanticModel/definition/tables/_Measures.tmdl, which Power BI uses.
+-- A test checks that the files are the same.
 --
--- Create a dedicated measure table named `_Measures` in Power BI Desktop
--- (Home -> Enter data -> Name: _Measures -> Load, then hide Column1 after
--- adding the first measure). Add each measure below with New measure.
---
--- All core measures automatically apply `is_report_included = 1`
--- (standard chess, rated games, needs_review = 0) unless noted otherwise.
--- ============================================================================
+-- The core measures only count rated standard games that do not need review (is_report_included).
+-- "pp" is percentage points. Margins are 95%.
 
 
 -- ----------------------------------------------------------------------------
--- 1. Volume & Data Quality
+-- Results
 -- ----------------------------------------------------------------------------
 
--- Total rows in dbo.games (including excluded games) — use on data-quality cards.
--- Format: Whole number (#,0) | Expected overall: 8,696
+-- Format: #,0
 Total Games (All DB) =
 CALCULATE (
     COUNTROWS ( 'report v_fact_games' ),
     REMOVEFILTERS ( 'report v_fact_games'[is_report_included] )
 )
 
-
--- Games excluded from the main report (unrated, non-standard rules, or needs_review).
--- Format: Whole number (#,0) | Expected overall: 46
+-- Format: #,0
 Excluded Games =
 CALCULATE (
     COUNTROWS ( 'report v_fact_games' ),
@@ -33,22 +25,14 @@ CALCULATE (
     'report v_fact_games'[is_report_included] = FALSE ()
 )
 
-
--- Games included in the analysis (rules = chess, rated = 1, needs_review = 0).
--- Format: Whole number (#,0) | Expected overall: 8,650
+-- Format: #,0
 Games =
 CALCULATE (
     COUNTROWS ( 'report v_fact_games' ),
     'report v_fact_games'[is_report_included] = TRUE ()
 )
 
-
--- ----------------------------------------------------------------------------
--- 2. Score & Outcome Shares
--- ----------------------------------------------------------------------------
-
--- Chess score: Win = 1, Draw = 0.5, Loss = 0, divided by included games.
--- Format: Percentage (0.0%) | Expected overall: 49.5%
+-- Format: 0.0%
 Score % =
 DIVIDE (
     CALCULATE (
@@ -58,125 +42,93 @@ DIVIDE (
     [Games]
 )
 
-
--- Share of included games won.
--- Format: Percentage (0.0%) | Expected overall: 47.9%
-Win % =
-DIVIDE (
-    CALCULATE (
-        SUM ( 'report v_fact_games'[is_win] ),
-        'report v_fact_games'[is_report_included] = TRUE ()
-    ),
-    [Games]
-)
-
-
--- Share of included games drawn.
--- Format: Percentage (0.0%) | Expected overall: 3.3%
-Draw % =
-DIVIDE (
-    CALCULATE (
-        SUM ( 'report v_fact_games'[is_draw] ),
-        'report v_fact_games'[is_report_included] = TRUE ()
-    ),
-    [Games]
-)
-
-
--- Share of included games lost.
--- Format: Percentage (0.0%) | Expected overall: 48.9%
-Loss % =
-DIVIDE (
-    CALCULATE (
-        SUM ( 'report v_fact_games'[is_loss] ),
-        'report v_fact_games'[is_report_included] = TRUE ()
-    ),
-    [Games]
-)
-
-
--- ----------------------------------------------------------------------------
--- 3. White vs. Black Performance
--- ----------------------------------------------------------------------------
-
--- Score when playing White.
--- Format: Percentage (0.0%) | Expected overall: 53.5% (4,336 games)
+-- Format: 0.0%
 White Score % =
 CALCULATE (
     [Score %],
     'report v_fact_games'[player_color] = "White"
 )
 
-
--- Score when playing Black.
--- Format: Percentage (0.0%) | Expected overall: 45.5% (4,314 games)
+-- Format: 0.0%
 Black Score % =
 CALCULATE (
     [Score %],
     'report v_fact_games'[player_color] = "Black"
 )
 
-
--- Percentage-point gap between White and Black score (White minus Black).
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp") | Expected overall: +8.0 pp
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
 White - Black Gap (pp) =
 VAR WhiteScore = [White Score %]
 VAR BlackScore = [Black Score %]
 RETURN
     IF (
         NOT ISBLANK ( WhiteScore ) && NOT ISBLANK ( BlackScore ),
-        ( WhiteScore - BlackScore ) * 100
+        ROUND ( ( WhiteScore - BlackScore ) * 100, 1 ) + 0
     )
 
-
--- ----------------------------------------------------------------------------
--- 4. Rating Difference & Elo Expectation
--- ----------------------------------------------------------------------------
-
--- Average rating advantage/disadvantage relative to opponent (player - opponent).
--- Format: Decimal (+0.0;-0.0;0.0) | Expected overall: -3.8
-Avg Rating Diff =
-CALCULATE (
-    AVERAGE ( 'report v_fact_games'[rating_diff] ),
-    'report v_fact_games'[is_report_included] = TRUE ()
-)
-
-
--- Expected score from standard Elo formula: 1 / (1 + 10 ^ (-rating_diff / 400)).
--- Format: Percentage (0.0%) | Expected overall: 49.5%
+-- Format: 0.0%
 Expected Score (Elo) % =
 CALCULATE (
-    AVERAGEX (
-        FILTER (
-            'report v_fact_games',
-            NOT ISBLANK ( 'report v_fact_games'[rating_diff] )
-        ),
-        1 / ( 1 + POWER ( 10, - 'report v_fact_games'[rating_diff] / 400 ) )
-    ),
+    AVERAGE ( 'report v_fact_games'[expected_score_elo] ),
     'report v_fact_games'[is_report_included] = TRUE ()
 )
 
-
--- Actual score minus Elo expected score, in percentage points.
--- Positive means outperforming rating expectation; negative means underperforming.
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp") | Expected overall: -0.0 pp
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
 Score vs Expected (pp) =
-VAR Actual = [Score %]
-VAR Expected = [Expected Score (Elo) %]
+VAR Gap = [Gap to Elo (pp)]
 RETURN
-    IF (
-        NOT ISBLANK ( Actual ) && NOT ISBLANK ( Expected ),
-        ( Actual - Expected ) * 100
-    )
+    IF ( NOT ISBLANK ( Gap ), ROUND ( Gap, 1 ) + 0 )
+
+-- Format: #,0
+White Games =
+CALCULATE (
+    [Games],
+    'report v_fact_games'[player_color] = "White"
+)
+
+-- Format: #,0
+Black Games =
+CALCULATE (
+    [Games],
+    'report v_fact_games'[player_color] = "Black"
+)
+
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
+Gap to Elo (pp) =
+CALCULATE (
+    AVERAGEX (
+        FILTER ( 'report v_fact_games', NOT ISBLANK ( 'report v_fact_games'[expected_score_elo] ) ),
+        'report v_fact_games'[score_points] - 'report v_fact_games'[expected_score_elo]
+    ),
+    'report v_fact_games'[is_report_included] = TRUE ()
+) * 100
+
+-- Format: 0.0" pp"
+Margin 95% (pp) =
+CALCULATE (
+    VAR RatedGames =
+        FILTER ( 'report v_fact_games', NOT ISBLANK ( 'report v_fact_games'[expected_score_elo] ) )
+    VAR n = COUNTROWS ( RatedGames )
+    RETURN
+        IF (
+            n >= 30,
+            1.96
+                * STDEVX.S ( RatedGames, 'report v_fact_games'[score_points] - 'report v_fact_games'[expected_score_elo] )
+                / SQRT ( n ) * 100
+        ),
+    'report v_fact_games'[is_report_included] = TRUE ()
+)
+
+-- Format: #,0
+Games (Show Empty Years) =
+COALESCE ( [Games], 0 )
 
 
 -- ----------------------------------------------------------------------------
--- 5. Ratings per Time Class (Never Blends Across Time Classes)
+-- Ratings
 -- ----------------------------------------------------------------------------
 
--- Rating from the most recent game in the current filter context.
--- Guarded by HASONEVALUE(time_class) so ratings from different time classes are never mixed.
--- Format: Whole number (#,0) | Expected: Rapid 1,177 | Blitz 1,012 | Bullet 865 | Daily 1,233
+-- Format: #,0
 Latest Rating =
 IF (
     HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
@@ -195,10 +147,7 @@ IF (
         MAXX ( LatestGame, 'report v_fact_games'[player_rating] )
 )
 
-
--- Highest rating reached in the selected time class (and date range).
--- Guarded by HASONEVALUE(time_class) so ratings from different time classes are never mixed.
--- Format: Whole number (#,0) | Expected: Rapid 1,313 | Blitz 1,218 | Bullet 1,159 | Daily 1,233
+-- Format: #,0
 Peak Rating =
 IF (
     HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
@@ -208,39 +157,71 @@ IF (
     )
 )
 
-
--- Average rating for line charts over time.
--- Guarded by HASONEVALUE(time_class): works cleanly when a single time class is filtered
--- OR when time_class is placed in the chart Legend (one line per time class).
--- Format: Whole number (#,0)
-Avg Rating =
+Latest Rating (Card) =
 IF (
     HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
-    CALCULATE (
-        AVERAGE ( 'report v_fact_games'[player_rating] ),
-        'report v_fact_games'[is_report_included] = TRUE ()
-    )
+    FORMAT ( [Latest Rating], "#,0" ),
+    "Select 1 class"
 )
 
+-- Format: #,0
+Avg Rating (Monthly Trend) =
+IF (
+    HASONEVALUE ( 'report v_dim_time_class'[time_class] )
+        && (
+            COUNTROWS ( ALLSELECTED ( 'report v_dim_time_class'[time_class] ) ) = 1
+                || SELECTEDVALUE ( 'report v_dim_time_class'[time_class] ) <> "Daily"
+        ),
+    VAR CurrentDate = SELECTEDVALUE ( 'report v_dim_date'[calendar_date] )
+    VAR CurrentMonth = SELECTEDVALUE ( 'report v_dim_date'[year_month_sort] )
+    -- One point per month, on the first day of the month that the filters leave.
+    VAR FirstDay =
+        CALCULATE (
+            MIN ( 'report v_dim_date'[calendar_date] ),
+            ALLSELECTED ( 'report v_dim_date' ),
+            KEEPFILTERS ( 'report v_dim_date'[year_month_sort] = CurrentMonth )
+        )
+    RETURN
+        IF (
+            NOT ISBLANK ( CurrentMonth ) && CurrentDate = FirstDay,
+            CALCULATE (
+                CALCULATE (
+                    AVERAGE ( 'report v_fact_games'[player_rating] ),
+                    'report v_fact_games'[is_report_included] = TRUE ()
+                ),
+                ALLSELECTED ( 'report v_dim_date' ),
+                KEEPFILTERS ( 'report v_dim_date'[year_month_sort] = CurrentMonth )
+            )
+        )
+)
+
+-- Format: #,0
+Monthly Games (Trend) =
+VAR CurrentDate = SELECTEDVALUE ( 'report v_dim_date'[calendar_date] )
+VAR CurrentMonth = SELECTEDVALUE ( 'report v_dim_date'[year_month_sort] )
+-- One point per month, on the first day of the month that the filters leave.
+VAR FirstDay =
+    CALCULATE (
+        MIN ( 'report v_dim_date'[calendar_date] ),
+        ALLSELECTED ( 'report v_dim_date' ),
+        KEEPFILTERS ( 'report v_dim_date'[year_month_sort] = CurrentMonth )
+    )
+RETURN
+    IF (
+        NOT ISBLANK ( CurrentMonth ) && CurrentDate = FirstDay,
+        CALCULATE (
+            [Games],
+            ALLSELECTED ( 'report v_dim_date' ),
+            KEEPFILTERS ( 'report v_dim_date'[year_month_sort] = CurrentMonth )
+        )
+    )
+
 
 -- ----------------------------------------------------------------------------
--- 6. Opening Page & Quality Helpers
+-- Openings
 -- ----------------------------------------------------------------------------
 
--- Score % shown only for openings with at least 50 games (hides small-sample noise).
--- Format: Percentage (0.0%)
-Score % (Min 50 Games) =
-IF ( [Games] >= 50, [Score %] )
-
-
--- Score vs Expected (pp) shown only for openings with at least 50 games.
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp")
-Score vs Expected (Min 50) =
-IF ( [Games] >= 50, [Score vs Expected (pp)] )
-
-
--- Share of included games that fell into "Other / Unclassified" opening family.
--- Format: Percentage (0.0%) | Expected overall: 4.7% (408 / 8,650)
+-- Format: 0.0%
 Unclassified Opening % =
 DIVIDE (
     CALCULATE (
@@ -250,27 +231,7 @@ DIVIDE (
     [Games]
 )
 
-
--- Included games played as White.
--- Format: Whole number (#,0) | Expected overall: 4,336
-White Games =
-CALCULATE (
-    [Games],
-    'report v_fact_games'[player_color] = "White"
-)
-
-
--- Included games played as Black.
--- Format: Whole number (#,0) | Expected overall: 4,314
-Black Games =
-CALCULATE (
-    [Games],
-    'report v_fact_games'[player_color] = "Black"
-)
-
-
--- Classified opening game count as White (hidden below 50 games; Total sums qualifying families only).
--- Format: Whole number (#,0)
+-- Format: #,0
 White Opening Games (Min 50) =
 SUMX (
     VALUES ( 'report v_dim_opening'[opening_family] ),
@@ -284,9 +245,7 @@ SUMX (
         IF ( g >= 50, g )
 )
 
-
--- Classified opening Score % as White (hidden below 50 games; Total covers qualifying families only).
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 White Opening Score % (Min 50) =
 VAR QualifyingFamilies =
     FILTER (
@@ -308,33 +267,7 @@ RETURN
         )
     )
 
-
--- Classified opening Score vs Expected (pp) as White (hidden below 50 games).
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp")
-White Score vs Expected (Min 50) =
-VAR QualifyingFamilies =
-    FILTER (
-        VALUES ( 'report v_dim_opening'[opening_family] ),
-        CALCULATE (
-            [Games],
-            'report v_fact_games'[player_color] = "White",
-            'report v_dim_opening'[is_classified] = TRUE ()
-        ) >= 50
-    )
-RETURN
-    IF (
-        NOT ISEMPTY ( QualifyingFamilies ),
-        CALCULATE (
-            [Score vs Expected (pp)],
-            'report v_fact_games'[player_color] = "White",
-            'report v_dim_opening'[is_classified] = TRUE (),
-            KEEPFILTERS ( QualifyingFamilies )
-        )
-    )
-
-
--- Classified opening game count as Black (hidden below 50 games; Total sums qualifying families only).
--- Format: Whole number (#,0)
+-- Format: #,0
 Black Opening Games (Min 50) =
 SUMX (
     VALUES ( 'report v_dim_opening'[opening_family] ),
@@ -348,9 +281,7 @@ SUMX (
         IF ( g >= 50, g )
 )
 
-
--- Classified opening Score % as Black (hidden below 50 games; Total covers qualifying families only).
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 Black Opening Score % (Min 50) =
 VAR QualifyingFamilies =
     FILTER (
@@ -372,180 +303,7 @@ RETURN
         )
     )
 
-
--- Classified opening Score vs Expected (pp) as Black (hidden below 50 games).
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp")
-Black Score vs Expected (Min 50) =
-VAR QualifyingFamilies =
-    FILTER (
-        VALUES ( 'report v_dim_opening'[opening_family] ),
-        CALCULATE (
-            [Games],
-            'report v_fact_games'[player_color] = "Black",
-            'report v_dim_opening'[is_classified] = TRUE ()
-        ) >= 50
-    )
-RETURN
-    IF (
-        NOT ISEMPTY ( QualifyingFamilies ),
-        CALCULATE (
-            [Score vs Expected (pp)],
-            'report v_fact_games'[player_color] = "Black",
-            'report v_dim_opening'[is_classified] = TRUE (),
-            KEEPFILTERS ( QualifyingFamilies )
-        )
-    )
-
-
--- ----------------------------------------------------------------------------
--- 7. Executive Card, Continuous Trend & Visual Polish Helpers
--- ----------------------------------------------------------------------------
-
--- Human-readable Latest Rating for KPI card (avoids displaying literal "(Blank)" when unfiltered).
-Latest Rating (Card) =
-IF (
-    HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
-    FORMAT ( [Latest Rating], "#,0" ),
-    "Select 1 class"
-)
-
-
--- Monthly average rating anchored to month-start dates for a smooth continuous date axis.
--- Excludes tiny Daily sample (n=10) when unfiltered so the 13-year trend stays uncluttered;
--- selecting Daily explicitly in the slicer still plots it.
--- Format: Whole number (#,0)
-Avg Rating (Monthly Trend) =
-IF (
-    HASONEVALUE ( 'report v_dim_time_class'[time_class] )
-        && (
-            COUNTROWS ( ALLSELECTED ( 'report v_dim_time_class'[time_class] ) ) = 1
-                || SELECTEDVALUE ( 'report v_dim_time_class'[time_class] ) <> "Daily"
-        ),
-    VAR CurrentDate = SELECTEDVALUE ( 'report v_dim_date'[calendar_date] )
-    VAR IsAnchorDate =
-        DAY ( CurrentDate ) = 1
-            || CurrentDate = DATE ( 2013, 11, 16 )
-    VAR TargetYearMonth = SELECTEDVALUE ( 'report v_dim_date'[year_month_sort] )
-    RETURN
-        IF (
-            IsAnchorDate && NOT ISBLANK ( TargetYearMonth ),
-            CALCULATE (
-                AVERAGE ( 'report v_fact_games'[player_rating] ),
-                'report v_fact_games'[is_report_included] = TRUE (),
-                REMOVEFILTERS ( 'report v_dim_date' ),
-                'report v_dim_date'[year_month_sort] = TargetYearMonth
-            )
-        )
-)
-
-
--- Full-month game count matching Avg Rating (Monthly Trend) hover tooltips.
--- Format: Whole number (#,0)
-Monthly Games (Trend) =
-VAR CurrentDate = SELECTEDVALUE ( 'report v_dim_date'[calendar_date] )
-VAR IsAnchorDate =
-    DAY ( CurrentDate ) = 1
-        || CurrentDate = DATE ( 2013, 11, 16 )
-VAR TargetYearMonth = SELECTEDVALUE ( 'report v_dim_date'[year_month_sort] )
-RETURN
-    IF (
-        IsAnchorDate && NOT ISBLANK ( TargetYearMonth ),
-        CALCULATE (
-            [Games],
-            REMOVEFILTERS ( 'report v_dim_date' ),
-            'report v_dim_date'[year_month_sort] = TargetYearMonth
-        )
-    )
-
-
--- Conditional diverging bar color for White openings (teal >= +2 pp, crimson <= -2 pp, slate neutral).
-White Opening Bar Color =
-VAR Gap = [White Score vs Expected (Min 50)]
-RETURN
-    SWITCH (
-        TRUE (),
-        ISBLANK ( Gap ), BLANK (),
-        Gap >= 2, "#2A7B88",
-        Gap <= -2, "#B83A3A",
-        "#64748B"
-    )
-
-
--- Conditional diverging bar color for Black openings (teal >= +2 pp, crimson <= -2 pp, slate neutral).
-Black Opening Bar Color =
-VAR Gap = [Black Score vs Expected (Min 50)]
-RETURN
-    SWITCH (
-        TRUE (),
-        ISBLANK ( Gap ), BLANK (),
-        Gap >= 2, "#2A7B88",
-        Gap <= -2, "#B83A3A",
-        "#64748B"
-    )
-
-
--- Dynamic KPI helpers for Page 3 (When I play).
--- Format: Percentage (0.0%) | Expected overall: 51.7%
-Morning Score % =
-CALCULATE (
-    [Score %],
-    'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)"
-)
-
-
--- Format: Percentage (0.0%) | Expected overall: 48.0%
-Evening Score % =
-CALCULATE (
-    [Score %],
-    'report v_fact_games'[time_of_day_bucket] = "Evening (18-23)"
-)
-
-
--- Format: Percentage (0.0%) | Expected overall: 47.4%
-Long Session Score % (11+) =
-CALCULATE (
-    [Score %],
-    'report v_fact_games'[session_game_bucket] = "Game 11+"
-)
-
-
--- Difference between Score % after a loss and after a win in the same session.
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp") | Expected overall: -1.1 pp
-After Loss vs Win (pp) =
-VAR AfterLoss =
-    CALCULATE (
-        [Score %],
-        'report v_fact_games'[previous_outcome_in_session] = "After Loss"
-    )
-VAR AfterWin =
-    CALCULATE (
-        [Score %],
-        'report v_fact_games'[previous_outcome_in_session] = "After Win"
-    )
-RETURN
-    IF (
-        NOT ISBLANK ( AfterLoss ) && NOT ISBLANK ( AfterWin ),
-        ( AfterLoss - AfterWin ) * 100
-    )
-
-
--- Total chess points gained or lost relative to Elo expectation (Rate x Volume impact).
--- Format: Custom (+0.0;-0.0;0.0)
-Net Points vs Elo =
-CALCULATE (
-    SUMX (
-        FILTER (
-            'report v_fact_games',
-            NOT ISBLANK ( 'report v_fact_games'[expected_score_elo] )
-        ),
-        'report v_fact_games'[score_points] - 'report v_fact_games'[expected_score_elo]
-    ),
-    'report v_fact_games'[is_report_included] = TRUE ()
-)
-
-
--- Elo expected score for qualifying White openings (min. 50 games).
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 White Elo Exp % (Min 50) =
 VAR QualifyingFamilies =
     FILTER (
@@ -567,33 +325,7 @@ RETURN
         )
     )
 
-
--- Total net chess points vs. Elo for qualifying White openings (min. 50 games).
--- Format: Custom (+0.0;-0.0;0.0)
-White Net Points (Min 50) =
-VAR QualifyingFamilies =
-    FILTER (
-        VALUES ( 'report v_dim_opening'[opening_family] ),
-        CALCULATE (
-            [Games],
-            'report v_fact_games'[player_color] = "White",
-            'report v_dim_opening'[is_classified] = TRUE ()
-        ) >= 50
-    )
-RETURN
-    IF (
-        NOT ISEMPTY ( QualifyingFamilies ),
-        CALCULATE (
-            [Net Points vs Elo],
-            'report v_fact_games'[player_color] = "White",
-            'report v_dim_opening'[is_classified] = TRUE (),
-            KEEPFILTERS ( QualifyingFamilies )
-        )
-    )
-
-
--- Elo expected score for qualifying Black openings (min. 50 games).
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 Black Elo Exp % (Min 50) =
 VAR QualifyingFamilies =
     FILTER (
@@ -615,10 +347,122 @@ RETURN
         )
     )
 
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
+White Average Gap (pp) =
+CALCULATE (
+    [Gap to Elo (pp)],
+    'report v_fact_games'[player_color] = "White",
+    REMOVEFILTERS ( 'report v_dim_opening' )
+)
 
--- Total net chess points vs. Elo for qualifying Black openings (min. 50 games).
--- Format: Custom (+0.0;-0.0;0.0)
-Black Net Points (Min 50) =
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
+White Opening vs My Average (pp) =
+VAR QualifyingFamilies =
+    FILTER (
+        VALUES ( 'report v_dim_opening'[opening_family] ),
+        CALCULATE (
+            [Games],
+            'report v_fact_games'[player_color] = "White",
+            'report v_dim_opening'[is_classified] = TRUE ()
+        ) >= 50
+    )
+VAR Gap =
+    CALCULATE (
+        [Gap to Elo (pp)],
+        'report v_fact_games'[player_color] = "White",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+RETURN
+    IF ( NOT ISBLANK ( Gap ), ROUND ( Gap - [White Average Gap (pp)], 1 ) + 0 )
+
+-- Format: 0.0" pp"
+White Opening Margin 95% (pp) =
+VAR QualifyingFamilies =
+    FILTER (
+        VALUES ( 'report v_dim_opening'[opening_family] ),
+        CALCULATE (
+            [Games],
+            'report v_fact_games'[player_color] = "White",
+            'report v_dim_opening'[is_classified] = TRUE ()
+        ) >= 50
+    )
+RETURN
+    CALCULATE (
+        [Margin 95% (pp)],
+        'report v_fact_games'[player_color] = "White",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+
+White Opening 95% Range =
+VAR Gap = [White Opening vs My Average (pp)]
+VAR Margin = [White Opening Margin 95% (pp)]
+RETURN
+    IF (
+        NOT ISBLANK ( Gap ),
+        FORMAT ( Gap - Margin, "+0.0;−0.0;0.0" ) & " to " & FORMAT ( Gap + Margin, "+0.0;−0.0;0.0" )
+    )
+
+-- Format: +0.0;-0.0;0.0
+White Points vs My Average =
+VAR QualifyingFamilies =
+    FILTER (
+        VALUES ( 'report v_dim_opening'[opening_family] ),
+        CALCULATE (
+            [Games],
+            'report v_fact_games'[player_color] = "White",
+            'report v_dim_opening'[is_classified] = TRUE ()
+        ) >= 50
+    )
+VAR Points =
+    CALCULATE (
+        [Gap to Elo (pp)] * [Games],
+        'report v_fact_games'[player_color] = "White",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+VAR n =
+    CALCULATE (
+        [Games],
+        'report v_fact_games'[player_color] = "White",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+RETURN
+    IF ( n > 0, ROUND ( ( Points - [White Average Gap (pp)] * n ) / 100, 1 ) + 0 )
+
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
+Black Average Gap (pp) =
+CALCULATE (
+    [Gap to Elo (pp)],
+    'report v_fact_games'[player_color] = "Black",
+    REMOVEFILTERS ( 'report v_dim_opening' )
+)
+
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
+Black Opening vs My Average (pp) =
+VAR QualifyingFamilies =
+    FILTER (
+        VALUES ( 'report v_dim_opening'[opening_family] ),
+        CALCULATE (
+            [Games],
+            'report v_fact_games'[player_color] = "Black",
+            'report v_dim_opening'[is_classified] = TRUE ()
+        ) >= 50
+    )
+VAR Gap =
+    CALCULATE (
+        [Gap to Elo (pp)],
+        'report v_fact_games'[player_color] = "Black",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+RETURN
+    IF ( NOT ISBLANK ( Gap ), ROUND ( Gap - [Black Average Gap (pp)], 1 ) + 0 )
+
+-- Format: 0.0" pp"
+Black Opening Margin 95% (pp) =
 VAR QualifyingFamilies =
     FILTER (
         VALUES ( 'report v_dim_opening'[opening_family] ),
@@ -629,72 +473,118 @@ VAR QualifyingFamilies =
         ) >= 50
     )
 RETURN
-    IF (
-        NOT ISEMPTY ( QualifyingFamilies ),
-        CALCULATE (
-            [Net Points vs Elo],
-            'report v_fact_games'[player_color] = "Black",
-            'report v_dim_opening'[is_classified] = TRUE (),
-            KEEPFILTERS ( QualifyingFamilies )
-        )
+    CALCULATE (
+        [Margin 95% (pp)],
+        'report v_fact_games'[player_color] = "Black",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
     )
 
+Black Opening 95% Range =
+VAR Gap = [Black Opening vs My Average (pp)]
+VAR Margin = [Black Opening Margin 95% (pp)]
+RETURN
+    IF (
+        NOT ISBLANK ( Gap ),
+        FORMAT ( Gap - Margin, "+0.0;−0.0;0.0" ) & " to " & FORMAT ( Gap + Margin, "+0.0;−0.0;0.0" )
+    )
 
--- Elo-adjusted difference between After Loss and After Win in the same session.
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp") | Expected overall: -0.6 pp
+-- Format: +0.0;-0.0;0.0
+Black Points vs My Average =
+VAR QualifyingFamilies =
+    FILTER (
+        VALUES ( 'report v_dim_opening'[opening_family] ),
+        CALCULATE (
+            [Games],
+            'report v_fact_games'[player_color] = "Black",
+            'report v_dim_opening'[is_classified] = TRUE ()
+        ) >= 50
+    )
+VAR Points =
+    CALCULATE (
+        [Gap to Elo (pp)] * [Games],
+        'report v_fact_games'[player_color] = "Black",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+VAR n =
+    CALCULATE (
+        [Games],
+        'report v_fact_games'[player_color] = "Black",
+        'report v_dim_opening'[is_classified] = TRUE (),
+        KEEPFILTERS ( QualifyingFamilies )
+    )
+RETURN
+    IF ( n > 0, ROUND ( ( Points - [Black Average Gap (pp)] * n ) / 100, 1 ) + 0 )
+
+
+-- ----------------------------------------------------------------------------
+-- When I play
+-- ----------------------------------------------------------------------------
+
+-- Format: 0.0%
+Morning Score % =
+CALCULATE (
+    [Score %],
+    'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)"
+)
+
+-- Format: 0.0%
+Long Session Score % (11+) =
+CALCULATE (
+    [Score %],
+    'report v_fact_games'[session_game_bucket] = "Game 11+"
+)
+
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
 After Loss vs Win Elo-Adj (pp) =
 VAR LossAdj =
     CALCULATE (
-        [Score vs Expected (pp)],
+        [Gap to Elo (pp)],
         'report v_fact_games'[previous_outcome_in_session] = "After Loss"
     )
 VAR WinAdj =
     CALCULATE (
-        [Score vs Expected (pp)],
+        [Gap to Elo (pp)],
         'report v_fact_games'[previous_outcome_in_session] = "After Win"
     )
 RETURN
     IF (
         NOT ISBLANK ( LossAdj ) && NOT ISBLANK ( WinAdj ),
-        LossAdj - WinAdj
+        ROUND ( LossAdj - WinAdj, 1 ) + 0
     )
 
-
--- Elo-adjusted difference between Morning (06-11) and Evening (18-23) play.
--- Format: Custom (+0.0" pp";-0.0" pp";0.0" pp") | Expected overall: +3.4 pp
+-- Format: +0.0" pp";-0.0" pp";0.0" pp"
 Morning vs Evening Elo-Adj (pp) =
 VAR MornAdj =
     CALCULATE (
-        [Score vs Expected (pp)],
+        [Gap to Elo (pp)],
         'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)"
     )
 VAR EveAdj =
     CALCULATE (
-        [Score vs Expected (pp)],
+        [Gap to Elo (pp)],
         'report v_fact_games'[time_of_day_bucket] = "Evening (18-23)"
     )
 RETURN
     IF (
         NOT ISBLANK ( MornAdj ) && NOT ISBLANK ( EveAdj ),
-        MornAdj - EveAdj
+        ROUND ( MornAdj - EveAdj, 1 ) + 0
     )
 
 
 -- ----------------------------------------------------------------------------
--- 8. Stockfish 19 Loss Diagnostics (Page 4: Where games are lost)
+-- Mistakes
 -- ----------------------------------------------------------------------------
 
--- Rated losses analyzed by Stockfish 19 in the current filter context.
--- Format: Whole number (#,0) | Expected stratified sample: 500
+-- Format: #,0
 Analyzed Losses =
 CALCULATE (
     [Games],
     'report v_fact_games'[is_analyzed] = TRUE ()
 )
 
-
--- Analyzed losses where Stockfish detected a clear first major blunder (>= 200 cp & >= 15% win-chance drop).
--- Format: Whole number (#,0) | Expected sample: 486
+-- Format: #,0
 Mistakes Found =
 CALCULATE (
     [Games],
@@ -702,15 +592,7 @@ CALCULATE (
     'report v_fact_games'[analysis_status] = "mistake_found"
 )
 
-
--- Share of analyzed losses decided by a clear first major blunder.
--- Format: Percentage (0.0%) | Expected sample: 97.2%
-Mistake Found % =
-DIVIDE ( [Mistakes Found], [Analyzed Losses] )
-
-
--- Share of detected blunders within the current phase or clock bucket.
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 Blunder Share % =
 DIVIDE (
     [Mistakes Found],
@@ -719,13 +601,13 @@ DIVIDE (
         ALLSELECTED ( 'report v_fact_games'[mistake_phase] ),
         ALLSELECTED ( 'report v_fact_games'[mistake_phase_sort] ),
         ALLSELECTED ( 'report v_fact_games'[mistake_clock_bucket] ),
-        ALLSELECTED ( 'report v_fact_games'[mistake_clock_bucket_sort] )
+        ALLSELECTED ( 'report v_fact_games'[mistake_clock_bucket_sort] ),
+        ALLSELECTED ( 'report v_fact_games'[mistake_clock_share_bucket] ),
+        ALLSELECTED ( 'report v_fact_games'[mistake_clock_share_bucket_sort] )
     )
 )
 
-
--- Share of detected blunders occurring in the Opening (moves 1-10).
--- Format: Percentage (0.0%) | Expected sample: 44.4%
+-- Format: 0.0%
 Opening Blunder % =
 DIVIDE (
     CALCULATE (
@@ -735,9 +617,7 @@ DIVIDE (
     [Mistakes Found]
 )
 
-
--- Share of detected blunders occurring in the Middlegame.
--- Format: Percentage (0.0%) | Expected sample: 50.2%
+-- Format: 0.0%
 Middlegame Blunder % =
 DIVIDE (
     CALCULATE (
@@ -747,9 +627,7 @@ DIVIDE (
     [Mistakes Found]
 )
 
-
--- Share of detected blunders occurring in the Endgame.
--- Format: Percentage (0.0%) | Expected sample: 5.3%
+-- Format: 0.0%
 Endgame Blunder % =
 DIVIDE (
     CALCULATE (
@@ -759,9 +637,7 @@ DIVIDE (
     [Mistakes Found]
 )
 
-
--- Average winning-chance drop on the first major mistake.
--- Format: Custom (0.0" pp") | Expected sample: 35.2 pp
+-- Format: 0.0" pp"
 Avg Win-Chance Drop (pp) =
 CALCULATE (
     AVERAGE ( 'report v_fact_games'[mistake_win_chance_drop] ),
@@ -770,29 +646,29 @@ CALCULATE (
     'report v_fact_games'[analysis_status] = "mistake_found"
 )
 
-
--- Formatted average clock time remaining when the first major mistake occurred.
--- Expected sample: 7m 20s overall (9m 15s Rapid, 3m 33s Blitz, 0m 44s Bullet)
 Avg Clock at Blunder (Text) =
-VAR AvgSec =
-    CALCULATE (
-        AVERAGE ( 'report v_fact_games'[mistake_clock_remaining_sec] ),
-        'report v_fact_games'[is_report_included] = TRUE (),
-        'report v_fact_games'[is_analyzed] = TRUE (),
-        'report v_fact_games'[analysis_status] = "mistake_found"
-    )
-VAR RoundedSec = ROUND ( AvgSec, 0 )
-VAR Mins = INT ( RoundedSec / 60 )
-VAR Secs = MOD ( RoundedSec, 60 )
-RETURN
-    IF (
-        NOT ISBLANK ( AvgSec ),
-        Mins & "m " & FORMAT ( Secs, "00" ) & "s"
-    )
+-- Two minutes mean different things in Rapid and Bullet, so the classes are never mixed.
+IF (
+    HASONEVALUE ( 'report v_dim_time_class'[time_class] ),
+    VAR AvgSec =
+        CALCULATE (
+            AVERAGE ( 'report v_fact_games'[mistake_clock_remaining_sec] ),
+            'report v_fact_games'[is_report_included] = TRUE (),
+            'report v_fact_games'[is_analyzed] = TRUE (),
+            'report v_fact_games'[analysis_status] = "mistake_found"
+        )
+    VAR RoundedSec = ROUND ( AvgSec, 0 )
+    VAR Hours = INT ( RoundedSec / 3600 )
+    VAR Mins = INT ( MOD ( RoundedSec, 3600 ) / 60 )
+    VAR Secs = MOD ( RoundedSec, 60 )
+    RETURN
+        IF (
+            NOT ISBLANK ( AvgSec ),
+            IF ( Hours > 0, Hours & "h " ) & Mins & "m " & FORMAT ( Secs, "00" ) & "s"
+        )
+)
 
-
--- Sampled blunders per classified opening family (hidden below 10 blunders).
--- Format: Whole number (#,0)
+-- Format: #,0
 Opening Sample Blunders (Min 10) =
 SUMX (
     VALUES ( 'report v_dim_opening'[opening_family] ),
@@ -805,9 +681,7 @@ SUMX (
         IF ( n >= 10, n )
 )
 
-
--- Opening-phase share of blunders for classified openings with >= 10 sampled blunders.
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 Opening Phase % (Min 10) =
 VAR QualifyingFamilies =
     FILTER (
@@ -827,9 +701,7 @@ RETURN
         )
     )
 
-
--- Middlegame-phase share of blunders for classified openings with >= 10 sampled blunders.
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 Middlegame Phase % (Min 10) =
 VAR QualifyingFamilies =
     FILTER (
@@ -849,9 +721,7 @@ RETURN
         )
     )
 
-
--- Endgame-phase share of blunders for classified openings with >= 10 sampled blunders.
--- Format: Percentage (0.0%)
+-- Format: 0.0%
 Endgame Phase % (Min 10) =
 VAR QualifyingFamilies =
     FILTER (
@@ -871,9 +741,7 @@ RETURN
         )
     )
 
-
--- Average winning-chance drop for classified openings with >= 10 sampled blunders.
--- Format: Custom (0.0" pp")
+-- Format: 0.0" pp"
 Opening Avg Win Drop (Min 10) =
 VAR QualifyingFamilies =
     FILTER (
@@ -891,4 +759,309 @@ RETURN
             'report v_dim_opening'[is_classified] = TRUE (),
             KEEPFILTERS ( QualifyingFamilies )
         )
+    )
+
+-- Format: #,0
+Rated Losses =
+CALCULATE ( [Games], 'report v_fact_games'[is_loss] = 1 )
+
+-- Format: 0%
+Avg Clock Share at Blunder % =
+CALCULATE (
+    AVERAGE ( 'report v_fact_games'[mistake_clock_share] ),
+    'report v_fact_games'[is_report_included] = TRUE (),
+    'report v_fact_games'[is_analyzed] = TRUE (),
+    'report v_fact_games'[analysis_status] = "mistake_found"
+)
+
+
+-- ----------------------------------------------------------------------------
+-- Texts
+-- ----------------------------------------------------------------------------
+
+Gap and Margin (Text) =
+VAR Gap = [Gap to Elo (pp)]
+VAR Margin = [Margin 95% (pp)]
+RETURN
+    IF (
+        NOT ISBLANK ( Gap ),
+        FORMAT ( ROUND ( Gap, 1 ) + 0, "+0.0;−0.0;0.0" )
+            & IF ( NOT ISBLANK ( Margin ), " ± " & FORMAT ( Margin, "0.0" ) ) & " pp"
+    )
+
+Text: Report Title =
+"What can " & FORMAT ( CALCULATE ( [Total Games (All DB)], REMOVEFILTERS () ), "#,0" ) & " games teach me about my chess?"
+
+Text: Report Subtitle =
+FORMAT ( [Games], "#,0" )
+    & " rated standard games ("
+    & CALCULATE ( MIN ( 'report v_dim_date'[calendar_year] ), 'report v_fact_games' )
+    & "–"
+    & CALCULATE ( MAX ( 'report v_dim_date'[calendar_year] ), 'report v_fact_games' )
+    & ")  •  "
+    & FORMAT ( [Excluded Games], "#,0" )
+    & " left out (unrated or needs review)  •  Choose a time class to filter"
+
+Text: Rating =
+"Average rating each month"
+    & IF ( COUNTROWS ( ALLSELECTED ( 'report v_dim_time_class'[time_class] ) ) > 1, "  •  Daily (n=" & FORMAT ( CALCULATE ( [Games], 'report v_dim_time_class'[time_class] = "Daily" ) + 0, "#,0" ) & ") is shown only when selected" )
+
+Text: Volume =
+CONCATENATEX (
+    FILTER ( VALUES ( 'report v_dim_time_class'[time_class] ), [Games] > 0 ),
+    'report v_dim_time_class'[time_class] & " " & FORMAT ( DIVIDE ( [Games], CALCULATE ( [Games], ALLSELECTED ( 'report v_dim_time_class' ) ) ), "0.0%" )
+        & " (" & FORMAT ( [Games], "#,0" ) & ")",
+    "  •  ",
+    [Games], DESC
+)
+
+Text: Openings Subtitle =
+FORMAT ( 1 - [Unclassified Opening %], "0.0%" )
+    & " of the games have a named opening  •  Compared with my average for the same color  •  Colored bars: the 95% range does not include 0"
+
+Text: White Weakest =
+VAR Ranked =
+    TOPN (
+        3,
+        FILTER (
+            ADDCOLUMNS (
+                VALUES ( 'report v_dim_opening'[opening_family] ),
+                "@Points", [White Points vs My Average],
+                "@Gap", [White Opening vs My Average (pp)],
+                "@Margin", [White Opening Margin 95% (pp)]
+            ),
+            NOT ISBLANK ( [@Points] ) && [@Gap] < - [@Margin]
+        ),
+        [@Points], ASC
+    )
+RETURN
+    IF (
+        ISEMPTY ( Ranked ),
+        "no opening stands out",
+        CONCATENATEX (
+            Ranked,
+            'report v_dim_opening'[opening_family] & " (" & FORMAT ( [@Points], "+0;−0;0" ) & ")",
+            ", ",
+            [@Points], ASC
+        )
+    )
+
+Text: White Strongest =
+VAR Ranked =
+    TOPN (
+        2,
+        FILTER (
+            ADDCOLUMNS (
+                VALUES ( 'report v_dim_opening'[opening_family] ),
+                "@Points", [White Points vs My Average],
+                "@Gap", [White Opening vs My Average (pp)],
+                "@Margin", [White Opening Margin 95% (pp)]
+            ),
+            NOT ISBLANK ( [@Points] ) && [@Gap] > [@Margin]
+        ),
+        [@Points], DESC
+    )
+RETURN
+    IF (
+        ISEMPTY ( Ranked ),
+        "no opening stands out",
+        CONCATENATEX (
+            Ranked,
+            'report v_dim_opening'[opening_family] & " (" & FORMAT ( [@Points], "+0;−0;0" ) & ")",
+            ", ",
+            [@Points], DESC
+        )
+    )
+
+Text: White Openings =
+"My average as White: " & FORMAT ( ROUND ( [White Average Gap (pp)], 1 ) + 0, "+0.0;−0.0;0.0" ) & " pp against Elo"
+    & "  •  Clearly better: "
+    & [Text: White Strongest]
+
+Text: White Opening Table =
+"Points = difference × games  •  Clearly worse: "
+    & [Text: White Weakest]
+
+Text: Black Weakest =
+VAR Ranked =
+    TOPN (
+        3,
+        FILTER (
+            ADDCOLUMNS (
+                VALUES ( 'report v_dim_opening'[opening_family] ),
+                "@Points", [Black Points vs My Average],
+                "@Gap", [Black Opening vs My Average (pp)],
+                "@Margin", [Black Opening Margin 95% (pp)]
+            ),
+            NOT ISBLANK ( [@Points] ) && [@Gap] < - [@Margin]
+        ),
+        [@Points], ASC
+    )
+RETURN
+    IF (
+        ISEMPTY ( Ranked ),
+        "no opening stands out",
+        CONCATENATEX (
+            Ranked,
+            'report v_dim_opening'[opening_family] & " (" & FORMAT ( [@Points], "+0;−0;0" ) & ")",
+            ", ",
+            [@Points], ASC
+        )
+    )
+
+Text: Black Strongest =
+VAR Ranked =
+    TOPN (
+        2,
+        FILTER (
+            ADDCOLUMNS (
+                VALUES ( 'report v_dim_opening'[opening_family] ),
+                "@Points", [Black Points vs My Average],
+                "@Gap", [Black Opening vs My Average (pp)],
+                "@Margin", [Black Opening Margin 95% (pp)]
+            ),
+            NOT ISBLANK ( [@Points] ) && [@Gap] > [@Margin]
+        ),
+        [@Points], DESC
+    )
+RETURN
+    IF (
+        ISEMPTY ( Ranked ),
+        "no opening stands out",
+        CONCATENATEX (
+            Ranked,
+            'report v_dim_opening'[opening_family] & " (" & FORMAT ( [@Points], "+0;−0;0" ) & ")",
+            ", ",
+            [@Points], DESC
+        )
+    )
+
+Text: Black Openings =
+"My average as Black: " & FORMAT ( ROUND ( [Black Average Gap (pp)], 1 ) + 0, "+0.0;−0.0;0.0" ) & " pp against Elo"
+    & "  •  Clearly better: "
+    & [Text: Black Strongest]
+
+Text: Black Opening Table =
+"Points = difference × games  •  Clearly worse: "
+    & [Text: Black Weakest]
+
+Text: Hours =
+"Against Elo: morning "
+    & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)" ) & " (n=" & FORMAT ( CALCULATE ( [Games], 'report v_fact_games'[time_of_day_bucket] = "Morning (06-11)" ), "#,0" ) & ")"
+    & "  •  evening "
+    & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[time_of_day_bucket] = "Evening (18-23)" ) & " (n=" & FORMAT ( CALCULATE ( [Games], 'report v_fact_games'[time_of_day_bucket] = "Evening (18-23)" ), "#,0" ) & ")"
+
+Text: Weekdays =
+VAR Days =
+    FILTER (
+        ADDCOLUMNS ( VALUES ( 'report v_dim_date'[weekday_name] ), "@Gap", [Gap to Elo (pp)], "@Text", [Gap and Margin (Text)] ),
+        NOT ISBLANK ( [@Gap] )
+    )
+RETURN
+    "Against Elo: best "
+        & CONCATENATEX ( TOPN ( 1, Days, [@Gap], DESC ), 'report v_dim_date'[weekday_name] & " " & [@Text], ", " )
+        & "  •  worst "
+        & CONCATENATEX ( TOPN ( 1, Days, [@Gap], ASC ), 'report v_dim_date'[weekday_name] & " " & [@Text], ", " )
+
+Text: Sessions =
+"Against Elo: game 6–10 "
+    & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[session_game_bucket] = "Game 6-10" ) & " (n=" & FORMAT ( CALCULATE ( [Games], 'report v_fact_games'[session_game_bucket] = "Game 6-10" ), "#,0" ) & ")"
+    & "  •  game 11+ "
+    & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[session_game_bucket] = "Game 11+" ) & " (n=" & FORMAT ( CALCULATE ( [Games], 'report v_fact_games'[session_game_bucket] = "Game 11+" ), "#,0" ) & ")"
+
+Text: Previous Game =
+"Against Elo: after a win "
+    & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[previous_outcome_in_session] = "After Win" ) & " (n=" & FORMAT ( CALCULATE ( [Games], 'report v_fact_games'[previous_outcome_in_session] = "After Win" ), "#,0" ) & ")"
+    & "  •  after a loss "
+    & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[previous_outcome_in_session] = "After Loss" ) & " (n=" & FORMAT ( CALCULATE ( [Games], 'report v_fact_games'[previous_outcome_in_session] = "After Loss" ), "#,0" ) & ")"
+
+Text: Sample =
+VAR n = [Analyzed Losses]
+VAR Losses = [Rated Losses]
+VAR Margin = 1.96 * SQRT ( DIVIDE ( 0.25, n ) * ( 1 - DIVIDE ( n, Losses ) ) ) * 100
+RETURN
+    IF (
+        n > 0,
+        "Random sample of " & FORMAT ( n, "#,0" ) & " of " & FORMAT ( Losses, "#,0" ) & " rated losses (±"
+        & FORMAT ( Margin, "0.0" ) & " pp at 95%)  •  " & FORMAT ( [Mistakes Found], "#,0" )
+        & " with a big mistake, " & FORMAT ( n - [Mistakes Found], "#,0" ) & " lost gradually  •  The first mistake is not always the one that lost the game",
+        "No games in the sample"
+    )
+
+Text: Phase =
+FORMAT ( [Opening Blunder %] + [Middlegame Blunder %], "0.0%" )
+    & " happened before the endgame  •  Average drop in winning chance: "
+    & FORMAT ( [Avg Win-Chance Drop (pp)], "0.0" ) & " pp  •  n=" & FORMAT ( [Mistakes Found], "#,0" )
+
+Text: Color =
+"Share in the opening: "
+    & "Black " & FORMAT ( CALCULATE ( [Opening Blunder %], 'report v_fact_games'[player_color] = "Black" ), "0.0%" ) & " (" & FORMAT ( CALCULATE ( [Mistakes Found], 'report v_fact_games'[player_color] = "Black", 'report v_fact_games'[mistake_phase] = "Opening" ) + 0, "#,0" ) & " of " & FORMAT ( CALCULATE ( [Mistakes Found], 'report v_fact_games'[player_color] = "Black" ) + 0, "#,0" ) & ")"
+    & "  •  "
+    & "White " & FORMAT ( CALCULATE ( [Opening Blunder %], 'report v_fact_games'[player_color] = "White" ), "0.0%" ) & " (" & FORMAT ( CALCULATE ( [Mistakes Found], 'report v_fact_games'[player_color] = "White", 'report v_fact_games'[mistake_phase] = "Opening" ) + 0, "#,0" ) & " of " & FORMAT ( CALCULATE ( [Mistakes Found], 'report v_fact_games'[player_color] = "White" ) + 0, "#,0" ) & ")"
+
+Text: Clock =
+FORMAT ( DIVIDE ( CALCULATE ( [Mistakes Found], 'report v_fact_games'[mistake_clock_share] < 0.25 ) + 0, [Mistakes Found] ), "0.0%" )
+    & " happened with less than a quarter of the starting time left"
+    & IF ( HASONEVALUE ( 'report v_dim_time_class'[time_class] ), "  •  Average clock: " & [Avg Clock at Blunder (Text)] )
+
+Text: Opening Phase =
+VAR Ranked =
+    FILTER (
+        ADDCOLUMNS ( VALUES ( 'report v_dim_opening'[opening_family] ), "@Share", [Opening Phase % (Min 10)] ),
+        NOT ISBLANK ( [@Share] )
+    )
+RETURN
+    "Small groups  •  Most in moves 1–10: "
+        & CONCATENATEX (
+            TOPN ( 3, Ranked, [@Share], DESC ),
+            'report v_dim_opening'[opening_family] & " " & FORMAT ( [@Share], "0%" ),
+            ", ",
+            [@Share], DESC
+        )
+
+Finding =
+SWITCH (
+    SELECTEDVALUE ( Findings[Topic] ),
+    "Rating",
+        "I scored " & FORMAT ( [Score %], "0.0%" ) & ". My ratings predicted " & FORMAT ( [Expected Score (Elo) %], "0.0%" )
+            & " (difference " & [Gap and Margin (Text)] & ").",
+    "As Black",
+        "Weakest: " & [Text: Black Weakest] & ". Strongest: " & [Text: Black Strongest] & ".",
+    "As White",
+        "Weakest: " & [Text: White Weakest] & ". Strongest: " & [Text: White Strongest] & ".",
+    "After a loss",
+        CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[previous_outcome_in_session] = "After Loss" ) & " against Elo, and "
+            & CALCULATE ( [Gap and Margin (Text)], 'report v_fact_games'[previous_outcome_in_session] = "After Win" ) & " after a win.",
+    "Mistakes",
+        FORMAT ( [Opening Blunder %], "0%" ) & " of the first big mistakes came in the opening. On average, "
+            & FORMAT ( [Avg Clock Share at Blunder %], "0%" ) & " of the clock was left."
+)
+
+
+-- ----------------------------------------------------------------------------
+-- Formatting
+-- ----------------------------------------------------------------------------
+
+White Opening Bar Color =
+VAR Gap = [White Opening vs My Average (pp)]
+VAR Margin = [White Opening Margin 95% (pp)]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Gap ), BLANK (),
+        Gap > Margin, "#2A7B88",
+        Gap < - Margin, "#B83A3A",
+        "#64748B"
+    )
+
+Black Opening Bar Color =
+VAR Gap = [Black Opening vs My Average (pp)]
+VAR Margin = [Black Opening Margin 95% (pp)]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Gap ), BLANK (),
+        Gap > Margin, "#2A7B88",
+        Gap < - Margin, "#B83A3A",
+        "#64748B"
     )

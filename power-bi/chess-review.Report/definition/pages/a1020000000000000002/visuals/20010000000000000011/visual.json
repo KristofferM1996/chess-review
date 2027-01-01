@@ -83,12 +83,12 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Black Score vs Expected (Min 50)"
+                  "Property": "Black Opening vs My Average (pp)"
                 }
               },
-              "queryRef": "_Measures.Black Score vs Expected (Min 50)",
-              "nativeQueryRef": "Black Score vs Expected (Min 50)",
-              "displayName": "vs. Elo"
+              "queryRef": "_Measures.Black Opening vs My Average (pp)",
+              "nativeQueryRef": "Black Opening vs My Average (pp)",
+              "displayName": "vs. avg."
             },
             {
               "field": {
@@ -98,12 +98,27 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Black Net Points (Min 50)"
+                  "Property": "Black Opening 95% Range"
                 }
               },
-              "queryRef": "_Measures.Black Net Points (Min 50)",
-              "nativeQueryRef": "Black Net Points (Min 50)",
-              "displayName": "Net Pts"
+              "queryRef": "_Measures.Black Opening 95% Range",
+              "nativeQueryRef": "Black Opening 95% Range",
+              "displayName": "95% range"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Black Points vs My Average"
+                }
+              },
+              "queryRef": "_Measures.Black Points vs My Average",
+              "nativeQueryRef": "Black Points vs My Average",
+              "displayName": "Points"
             }
           ]
         }
@@ -118,7 +133,7 @@
                     "Entity": "_Measures"
                   }
                 },
-                "Property": "Black Net Points (Min 50)"
+                "Property": "Black Points vs My Average"
               }
             },
             "direction": "Ascending"
@@ -140,7 +155,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'As Black — Impact table ranked by biggest Net Point losses (min. 50 games)'"
+                  "Value": "'As Black — points won or lost against my average (min. 50 games)'"
                 }
               }
             },
@@ -177,8 +192,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'Scotch (−41.6 pts) & Italian (−40.4 pts) cost ~4× more total points than King''s Gambit (−10.8 pts)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Black Opening Table"
                 }
               }
             },

@@ -57,6 +57,13 @@ class LichessTransientError(LichessError):
         self.retry_after_seconds = retry_after_seconds
 
 
+class LichessEmptyImportError(LichessTransientError):
+    """Lichess answered 200 OK, but created no chapter and gave no reason.
+
+    It can happen when the study is full, so the study must be read again to find out.
+    """
+
+
 class LichessStudyFullError(LichessError):
     """Raised when a study cannot accept more chapters (64-chapter Lichess limit)."""
 
@@ -421,10 +428,9 @@ class LichessClient:
                 status_code=200,
             )
 
-        raise LichessStudyFullError(
-            cleaned_id,
-            f"Lichess returned 200 OK with no created chapters for study {cleaned_id} "
-            "(study may have reached the 64-chapter limit).",
+        raise LichessEmptyImportError(
+            f"Lichess returned 200 OK without a chapter for study {cleaned_id}.",
+            status_code=200,
         )
 
 

@@ -196,7 +196,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'First major mistake by game phase (n = 486)'"
+                  "Value": "'First big mistake by game phase'"
                 }
               }
             },
@@ -233,8 +233,13 @@
             },
             "text": {
               "expr": {
-                "Literal": {
-                  "Value": "'94.7% happen before the endgame (avg drop 35.2 pp); Blitz = 63.3% Opening, Rapid = 57.5% Middlegame (Bullet n=25 small)'"
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Text: Phase"
                 }
               }
             },
