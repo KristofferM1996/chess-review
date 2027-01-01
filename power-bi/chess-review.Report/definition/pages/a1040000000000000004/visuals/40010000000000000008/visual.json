@@ -196,7 +196,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Share of decisive blunders by game phase (n = 486 blunders)'"
+                  "Value": "'First major mistake by game phase (n = 486)'"
                 }
               }
             },

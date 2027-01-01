@@ -27,7 +27,7 @@ export function HeaderBanner({
         <div className="banner-title-group">
           <h1 className="banner-title">Chess Review — Mistake Trainer</h1>
           <p className="banner-subtitle">
-            Real turning-point positions from {engineLabel} diagnostics · Anonymized
+            My first big mistake in games I lost, found by {engineLabel} · Anonymized
             React + TypeScript practice board
           </p>
         </div>

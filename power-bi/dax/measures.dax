@@ -760,7 +760,7 @@ DIVIDE (
 )
 
 
--- Average winning-chance drop on the first decisive blunder.
+-- Average winning-chance drop on the first major mistake.
 -- Format: Custom (0.0" pp") | Expected sample: 35.2 pp
 Avg Win-Chance Drop (pp) =
 CALCULATE (
@@ -771,7 +771,7 @@ CALCULATE (
 )
 
 
--- Formatted average clock time remaining when the decisive blunder occurred.
+-- Formatted average clock time remaining when the first major mistake occurred.
 -- Expected sample: 7m 20s overall (9m 15s Rapid, 3m 33s Blitz, 0m 44s Bullet)
 Avg Clock at Blunder (Text) =
 VAR AvgSec =

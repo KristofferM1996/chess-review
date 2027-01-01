@@ -111,7 +111,7 @@ npm run dev
 | [`azure_function/`](../azure_function/) | Azure Functions Python v2 timer trigger (`function_app.py`, `host.json`, `requirements.txt`) |
 | [`web/`](../web/) | React 19 + strict TypeScript interactive mistake trainer (`src/`, `public/puzzles.json`, Vitest tests) |
 | [`docs/`](../docs/) | Data model & star schema ([`data-model.md`](data-model.md)), Azure architecture & cost estimate ([`azure-architecture.md`](azure-architecture.md)), and Power BI + web screenshots (`images/`) |
-| [`tests/`](../tests/) | `96` offline unit/PBIP/Bicep/puzzle/doc-sync tests plus opt-in LocalDB (`-m localdb`) and Stockfish (`-m stockfish`) integration suites |
+| [`tests/`](../tests/) | `100` offline unit/PBIP/Bicep/puzzle/doc-sync tests plus opt-in LocalDB (`-m localdb`) and Stockfish (`-m stockfish`) integration suites |
 | [`.github/workflows/`](../.github/workflows/) | GitHub Actions CI ([`ci.yml`](../.github/workflows/ci.yml): Python 3.12/3.13, Bicep, React/TypeScript) and static GitHub Pages deploy ([`pages.yml`](../.github/workflows/pages.yml)) |
 | [`LICENSE`](../LICENSE) | MIT License |
 

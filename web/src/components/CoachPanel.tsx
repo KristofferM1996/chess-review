@@ -70,7 +70,7 @@ export function CoachPanel({
           <>
             <div className="feedback-heading">Find a stronger move</div>
             <p className="feedback-body">
-              In the real game, a decisive mistake happened here with{" "}
+              In the real game, my first big mistake happened here with{" "}
               <strong>{formatClockRemaining(puzzle.clockRemainingSec)}</strong> on
               the clock. Click or drag a {puzzle.playerColor} piece to find
               Stockfish&apos;s best move.

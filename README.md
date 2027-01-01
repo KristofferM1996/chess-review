@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/KristofferM1996/chess-review/actions/workflows/ci.yml/badge.svg)](https://github.com/KristofferM1996/chess-review/actions/workflows/ci.yml)
 
-**I have played 8,696 chess games online. This project finds the move where I lost, and shows what keeps costing me points.**
+**I have played 8,696 chess games online. This project finds my first big mistake in the games I lose, and shows what keeps costing me points.**
 
-It fetches my games from Chess.com, analyses losses with the chess engine Stockfish, and sends the key mistake to Lichess, where I can go through it on a board. A Power BI report looks at all the games together.
+It fetches my games from Chess.com, analyses losses with the chess engine Stockfish, and sends the first big mistake to Lichess, where I can go through it on a board. A Power BI report looks at all the games together.
 
 ### [Can you find the better move? Try it in your browser](https://kristofferm1996.github.io/chess-review/)
 
@@ -15,8 +15,8 @@ It fetches my games from Chess.com, analyses losses with the chess engine Stockf
 ## What I learned about my chess
 
 - **Two openings cost me the most.** With Black, I scored 41.6 points less than my rating predicts against the Scotch Game, and 40.4 less against the Italian Game.
-- **Time pressure is rarely the reason.** In a sample of 500 lost games, 92% of the decisive mistakes came with more than two minutes left.
-- **Many games are decided early.** 44% of those mistakes came in the first ten moves. Only 5% came in the endgame.
+- **Time pressure is rarely the reason.** In a sample of 500 lost games, 92% of the first big mistakes came with more than two minutes left.
+- **The first big mistake is rarely the whole story.** 44% of them came in the first ten moves, but only about a third decided the game. In the rest, I either got back into it or was already struggling. [I checked this](chess_review/turning_point.py) by following every game to the end.
 - **I found no sign that a loss makes me play worse.** When I keep playing, my results after a loss are almost the same as after a win.
 
 [![The openings page in Power BI compares my score with what the ratings predict](docs/images/openings.png)](docs/power-bi.md)
@@ -36,7 +36,7 @@ flowchart LR
 ```
 
 1. **Fetch** new games from Chess.com, and check each one before it is saved.
-2. **Analyse** lost games, and find the first move that changed the game.
+2. **Analyse** lost games, and find my first big mistake.
 3. **Send** the mistake to a private study on Lichess, with the better move.
 4. **Compare** the database with Chess.com and Lichess, and report anything that differs.
 
@@ -62,7 +62,9 @@ It runs on my PC, or every night in Azure.
 
 ## Limits
 
-- The mistakes come from a random sample of 500 of my 4,226 rated losses, not from all of them.
+- The mistakes come from a random sample of 500 of my 4,227 rated losses, not from all of them.
+- A game counts as decided when my winning chance falls below 40% and never comes back. Other limits give similar answers, but not exactly the same.
+- Chess.com gives ratings after each game, not before. That makes the cost of an opening about 5% too low, but does not change which ones cost the most.
 - The nightly run in Azure is new. The first full run worked, but it does not have a long history yet.
 - Azure runs on a free trial, so the nightly run stops when the trial ends.
 - New games can take up to a day to appear in Chess.com's API.

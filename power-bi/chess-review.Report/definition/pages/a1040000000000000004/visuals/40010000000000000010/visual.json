@@ -196,7 +196,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Clock time remaining at first decisive blunder (100% clock coverage)'"
+                  "Value": "'Clock time remaining at first major mistake (100% clock coverage)'"
                 }
               }
             },

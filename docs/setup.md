@@ -74,7 +74,7 @@ Useful CLI flags:
 ## Tests
 
 ```powershell
-# Python (ruff + 96 offline tests)
+# Python (ruff + 100 offline tests)
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m ruff format --check .
 .\.venv\Scripts\python.exe -m ruff check .
@@ -88,7 +88,7 @@ npm test
 npm run build
 ```
 
-Offline Python tests (`96` tests) run without internet, Stockfish, Azure, or SQL Server using fictional players and games, covering Chess.com HTTP/ETag/retry rules, PGN validation, Stockfish winning-chances detection (including mate-loss phrasing and clock-preserved Lichess PGNs) and parallel worker persistence, Lichess 429/64-chapter/lost-response deduplication, SQL view privacy/key consistency, PBIP layout/reference/relationship validation, anonymized puzzle export legality, opening-family SQL parity & PII stripping, ER-diagram & Markdown link integrity, Azure Functions pipeline orchestration, MSI token retries & `40613`/`[258]` wakeup helpers, and Bicep security/`AutoPause` guardrails. Web tests (`14` Vitest + Testing Library tests) verify chess move evaluation across all 60 exported puzzles (`python-chess` ↔ `chess.js` parity), Player-POV eval bar polarity & `#-N` mate parsing, pawn promotion picker (including Escape/backdrop dismissal), clickable SAN PV playback, blunder-eval comparison without spoiling the best move, material balance, `Unsolved only` filter/reset pinning, honest 1st-try accuracy & streaks with `localStorage` persistence, modifier- and focus-safe keyboard shortcuts, and atomic hints. GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs Python 3.12 & 3.13, Bicep `build` + `lint`, and the React/TypeScript `web` build & test job on every push.
+Offline Python tests (`100` tests) run without internet, Stockfish, Azure, or SQL Server using fictional players and games, covering Chess.com HTTP/ETag/retry rules, PGN validation, Stockfish winning-chances detection (including mate-loss phrasing and clock-preserved Lichess PGNs) and parallel worker persistence, Lichess 429/64-chapter/lost-response deduplication, SQL view privacy/key consistency, PBIP layout/reference/relationship validation, anonymized puzzle export legality, opening-family SQL parity & PII stripping, ER-diagram & Markdown link integrity, Azure Functions pipeline orchestration, MSI token retries & `40613`/`[258]` wakeup helpers, and Bicep security/`AutoPause` guardrails. Web tests (`14` Vitest + Testing Library tests) verify chess move evaluation across all 60 exported puzzles (`python-chess` ↔ `chess.js` parity), Player-POV eval bar polarity & `#-N` mate parsing, pawn promotion picker (including Escape/backdrop dismissal), clickable SAN PV playback, blunder-eval comparison without spoiling the best move, material balance, `Unsolved only` filter/reset pinning, honest 1st-try accuracy & streaks with `localStorage` persistence, modifier- and focus-safe keyboard shortcuts, and atomic hints. GitHub Actions ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs Python 3.12 & 3.13, Bicep `build` + `lint`, and the React/TypeScript `web` build & test job on every push.
 
 Optional local integration tests verify real SQL Server LocalDB (`4` tests) and real Stockfish (`1` test):
 
