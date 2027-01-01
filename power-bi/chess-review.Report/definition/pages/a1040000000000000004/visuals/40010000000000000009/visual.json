@@ -268,7 +268,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'As Black, 52.5% (134/255) of blunders occur in the Opening vs. 35.5% (82/231) as White'"
+                  "Value": "'As Black, 52.5% (134/255) of them occur in the Opening vs. 35.5% (82/231) as White'"
                 }
               }
             },

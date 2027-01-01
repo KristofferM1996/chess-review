@@ -25,7 +25,7 @@ Built as a Git-friendly Power BI Project ([power-bi/chess-review.pbip](../power-
 ### 4. Where games are lost — Stockfish 19 diagnostics (`n = 500` stratified random losses)
 ![Where games are lost page](images/where-games-are-lost.png)
 
-**How to read this page:** It shows the *first* major mistake in each game, which naturally comes early. An earlier version of the report, shown in the picture, calls it the decisive one. [A later check](../chess_review/turning_point.py) followed the same 500 games to the end and found the last move where I still had a playable position:
+**How to read this page:** It shows the *first* major mistake in each game, which naturally comes early. It is not always the one that decided the game. [A separate check](../chess_review/turning_point.py) followed the same 500 games to the end and found the last move where I still had a playable position:
 
 | Playable means a winning chance of at least | First mistake decided it | Opening | Middlegame | Endgame | More than 2 min left |
 |---|---:|---:|---:|---:|---:|

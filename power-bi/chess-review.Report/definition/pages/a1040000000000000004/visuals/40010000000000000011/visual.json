@@ -140,7 +140,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Blunder phase by opening family (min. 10 sampled blunders)'"
+                  "Value": "'First major mistake by opening family (min. 10 games)'"
                 }
               }
             },
@@ -178,7 +178,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Explains Page 2: Bishop''s (80%), Italian (62%) & Scotch (62%) fail in moves 1–10 vs. London (18%)'"
+                  "Value": "'Share in moves 1–10: Bishop''s 80%, Italian 62%, Scotch 62% and London 18%'"
                 }
               }
             },

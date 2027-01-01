@@ -96,7 +96,7 @@
                     }
                   },
                   {
-                    "value": "8,650 of 8,696 DB rows included (46 excluded), 95.3% classified; Stockfish (n=500): 94.7% blunders pre-endgame, 92.4% with >2m left.",
+                    "value": "8,650 of 8,696 DB rows included (46 excluded), 95.3% classified; Stockfish (n=500): 94.7% of first mistakes pre-endgame, 92.4% with >2m left.",
                     "textStyle": {
                       "fontSize": "10pt",
                       "color": "#334155"

@@ -19,7 +19,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "Where games are lost — Stockfish 19 diagnostics (n = 500)",
+                    "value": "My first big mistake in lost games — Stockfish 19 (n = 500)",
                     "textStyle": {
                       "fontWeight": "bold",
                       "fontSize": "20pt",
@@ -31,7 +31,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "Stratified random sample of 500 of 4,226 rated losses (±4.1 pp at 95% CI, depth 12)  •  486 with a major mistake (97.2%), 14 gradual losses",
+                    "value": "Stratified random sample of 500 of 4,226 rated losses (±4.1 pp at 95% CI, depth 12)  •  486 with a major mistake (97.2%), 14 gradual losses  •  The first mistake decided about a third of the games",
                     "textStyle": {
                       "fontSize": "10.5pt",
                       "color": "#CBD5E1"

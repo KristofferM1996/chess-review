@@ -234,7 +234,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Not time trouble: 92.4% (449/486) occur with >2 min left; only 1.4% (7 games) under 30s (Rapid avg: 9m 15s)'"
+                  "Value": "'Rarely time trouble: 92.4% (449/486) occur with >2 min left; only 1.4% (7 games) under 30s (Rapid avg: 9m 15s)'"
                 }
               }
             },
