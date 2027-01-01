@@ -25,10 +25,13 @@ export function HeaderBanner({
     <header className="top-banner">
       <div className="banner-inner">
         <div className="banner-title-group">
-          <h1 className="banner-title">Chess Review — Mistake Trainer</h1>
+          <h1 className="banner-title">Chess Review</h1>
           <p className="banner-subtitle">
-            My first big mistake in games I lost, found by {engineLabel} · Anonymized
-            React + TypeScript practice board
+            Find a better move than I did. My first big mistake in games I lost,
+            found by {engineLabel}.{" "}
+            <a href="https://github.com/KristofferM1996/chess-review">
+              See the code on GitHub
+            </a>
           </p>
         </div>
 

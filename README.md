@@ -1,12 +1,12 @@
 # Chess Review
 
-[![CI](https://github.com/KristofferM1996/chess-review/actions/workflows/ci.yml/badge.svg)](https://github.com/KristofferM1996/chess-review/actions/workflows/ci.yml)
+[![Tests](https://github.com/KristofferM1996/chess-review/actions/workflows/ci.yml/badge.svg)](https://github.com/KristofferM1996/chess-review/actions/workflows/ci.yml)
 
 **I have played 8,696 chess games online. This project finds my first big mistake in the games I lose, and shows what keeps costing me points.**
 
 It fetches my games from Chess.com, analyses losses with the chess engine Stockfish, and sends the first big mistake to Lichess, where I can go through it on a board. A Power BI report looks at all the games together.
 
-### [Can you find the better move? Try it in your browser](https://kristofferm1996.github.io/chess-review/)
+## [Find the better move in your browser](https://kristofferm1996.github.io/chess-review/)
 
 [![The practice page shows the move I played in red and the better move in green](docs/images/practice-trainer.png)](https://kristofferm1996.github.io/chess-review/)
 
@@ -42,7 +42,7 @@ flowchart LR
 
 It runs on my PC, or every night in Azure.
 
-## Choices I can explain
+## Choices worth explaining
 
 - **No duplicates on Lichess.** If the answer gets lost, I cannot know if the mistake was saved. The program therefore reads what is already there before it sends anything again.
 - **Not every bad move matters.** A weak move in a game that is already lost changes little. The program looks at how much the chance of winning falls, not only at the engine's score.
@@ -69,4 +69,4 @@ It runs on my PC, or every night in Azure.
 - Azure runs on a free trial, so the nightly run stops when the trial ends.
 - New games can take up to a day to appear in Chess.com's API.
 
-The code was written with AI coding agents. [MIT license](LICENSE). Not connected to Chess.com or Lichess.
+The code was written with AI coding agents. [MIT licence](LICENSE). Not connected to Chess.com or Lichess.

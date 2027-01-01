@@ -1,18 +1,17 @@
-# Azure Architecture, Stockfish Options, and Cost Estimate
+# The Azure setup
 
-This document describes the Azure deployment design for `chess-review` using only the services requested in the specification:
+[Back to the project](../README.md)
 
-- **Azure Functions (Linux, Python 3.12, Consumption `Y1` Dynamic)** — daily timer trigger (`04:00 UTC`) running incremental Chess.com sync, Stockfish analysis, Lichess study upload, and reconciliation. *(Chosen over Flex Consumption `FC1` because Azure Free Trial subscriptions with `spendingLimit: On` block `FC1`, whereas `Y1` Linux Consumption is supported until September 30, 2028 and runs natively on Free Trial with 1,000,000 executions + 400,000 GB-s/month free grant; upgrading later to Pay-As-You-Go enables `FC1` + identity-based host storage.)*
-- **Azure SQL Database (Serverless `GP_S_Gen5_2`, Free Offer + `AutoPause`)** — same T-SQL schema and `report.*` Power BI views as local SQL Server LocalDB.
-- **Azure Key Vault (RBAC-only)** — stores `lichess-token`; never stored in Git, Bicep, or plain app settings.
-- **System-Assigned Managed Identity** — authenticates the Function App to Azure SQL (`ActiveDirectoryMsi`, zero database passwords) and Key Vault (`Key Vault Secrets User`).
-- **Bicep templates** — `infra/main.bicep` (resource group scope) and `infra/budget.bicep` (subscription-scoped cost alert).
+Chess Review runs every day at 04:00 UTC in Azure. It uses these services, created with Bicep templates:
 
-> **Deployment status:** Deployed live to Azure (`swedencentral`, `FreeTrial` subscription with `spendingLimit: On`). The first end-to-end cloud run succeeded cleanly (`55` Chess.com archives, `8,696` games synced, `2` Linux Stockfish 19 analyses, `1` pre-existing Lichess chapter recovered without duplicates + `1` new chapter published, `0` discrepancies, `8,650` rated games verified in Azure SQL `report.v_fact_games`). The automated daily `04:00 UTC` timer is now active and collecting its 3 consecutive unattended runs.
+- **Azure Functions** (Linux Consumption, Python 3.12) runs the program.
+- **Azure SQL Database** (serverless, free offer) has the same tables and views as the database on my PC.
+- **Azure Key Vault** stores the Lichess token.
+- **Managed Identity** lets the app use the database and Key Vault without a password.
 
----
+It runs in Sweden Central, on a free trial with the spending limit on. [The first run](design.md#the-first-run-in-azure) took about three minutes and found no differences between the systems.
 
-## 1. Architecture Diagram
+## The parts
 
 ```mermaid
 flowchart LR
@@ -25,41 +24,35 @@ flowchart LR
     SQL -- "report.* Star-Schema Views" --> PBI["Power BI Desktop / PBIP"]
 ```
 
----
+## Where to run Stockfish
 
-## 2. Running Stockfish in Azure Functions — Options Compared
+Stockfish is a separate program that needs a lot of processor time. I compared three ways to run it:
 
-Running a native C++ UCI engine (Stockfish) inside serverless compute requires deliberate trade-offs. Before provisioning anything, consider the three real options:
+| Option | How it works | Good | Less good | Estimated cost per month |
+|---|---|---|---|---:|
+| **A. Linux Consumption (`Y1`), with Stockfish in the package** | The Linux version of Stockfish is uploaded together with the program | Works on the free trial, with the spending limit on | A run can last ten minutes at most, so large analyses must run on my PC | USD 0 to 0.50 |
+| **B. A container** (Container Apps or App Service B1) | Python and Stockfish in a Docker image | Runs can last longer, and I control the whole system | Needs a container registry and one more service | USD 0 to 13 |
+| **C. Stockfish only on my PC** | Azure fetches games and compares the systems | No heavy work in Azure | The analysis does not run by itself | USD 0.05 to 0.50 |
 
-| Option | How it works | Pros | Cons / Caveats | Est. Monthly Cost |
-|---|---|---|---|---|
-| **Option A (Recommended on Free Trial): Linux Consumption (`Y1`) + bundled Linux x86_64 Stockfish** | Package the official Linux x86_64 Stockfish binary inside `bin/stockfish` in the Function deployment zip; `ensure_executable()` sets `+x` at startup. Daily incremental runs analyze only 1–10 newly played losses (~10–60 sec total at depth 12). | Uses **only** the services in the spec; works directly on `FreeTrial` (`spendingLimit: On`) without removing the spending cap; 10-minute function timeout; 1,000,000 executions + 400,000 GB-s/mo free grant. | Not suited for 500-game backfills in a single timer execution (keep backfills local or capped via `DAILY_LIMIT=10`). Must package a portable Linux x86_64 binary (`stockfish-linux-x86-64-universal`). Linux Consumption `Y1` retires Sept 30, 2028; migrate to Flex Consumption (`FC1`) when on Pay-As-You-Go. | **USD 0.00 – 0.50 / mo** *(0 NOK on Free Trial)* |
-| **Option B: Custom Linux Container (Azure Container Apps Job or App Service Plan B1)** | Build a `Dockerfile` with Python 3.12 + Stockfish installed cleanly via OS package or pinned binary. | Full control over OS libraries, CPU flags, and timeouts (>30 min supported on Container Apps Jobs). | Adds container registry + extra service outside the minimal spec (or ~USD 13/mo on App Service Plan B1, which has no free grant). | **USD 0 – 13+ / mo** (~0–145 NOK) |
-| **Option C: Split-plane (Cloud sync only, local Stockfish)** | Azure Function runs Chess.com sync + reconciliation; Stockfish runs only on a local workstation. | Zero engine CPU in Azure. | Breaks full unattended 3-day cloud automation for analysis + Lichess publishing. | **USD 0.05 – 0.50 / mo** (~1–6 NOK) |
+**I chose option A.** One to ten lost games a day take less than a minute, and I avoid paying for a server that is always on.
 
-**Why `infra/main.bicep` targets Option A:** It stays 100% aligned with the specification (Functions + Azure SQL + Key Vault + Managed Identity + Bicep), handles daily incremental games (typically 1–10 losses/day) comfortably within ~30–60 seconds, and avoids paying for an always-on VM or B1 App Service Plan.
+## Estimated cost per month
 
----
+The free trial blocks Flex Consumption (`FC1`), and gave no quota for Linux Consumption (`Y1`) in Norway East. Both the app and the free database were available in Sweden Central. I found this with `az deployment group validate`, before creating anything.
 
-## 3. Monthly Cost Estimate (`swedencentral` — chosen after Free Trial preflight check)
+The estimate assumes one run a day of 30 to 60 seconds, about 8,700 games and up to ten analyses a day.
 
-Preflight validation (`az deployment group validate`) showed that the `FreeTrial` subscription (`spendingLimit: On`) blocks Flex Consumption (`FC1`) and sets `Y1` quota to `0` in `norwayeast`, while granting full `Y1` + Azure SQL Free Offer quota in `swedencentral` (adjacent Nordic region).
+| Service | Setting | Estimated cost per month |
+|---|---|---:|
+| **Azure SQL Database** | Serverless `GP_S_Gen5_2` on the free offer: 100,000 vCore-seconds and 32 GB. `AutoPause` stops the database when the free amount is used | USD 0 |
+| **Azure Functions** | Linux Consumption `Y1`. The free amount is 1,000,000 runs and 400,000 GB-seconds. I use about 2,700 GB-seconds | USD 0 |
+| **Storage account** | `Standard_LRS`, needed by Azure Functions | USD 0.05 to 0.15 |
+| **Key Vault** | One secret, read about 30 times | Less than USD 0.01 |
+| **Total** | | **USD 0.06 to 0.50** |
 
-Assumptions: 1 daily timer execution (~30–60 seconds at 1.5 GB), ~8,700 games (~80 MB database), `ANALYSIS_DEPTH=12`, `DAILY_LIMIT=2` (up to `10`).
+On the free trial this was covered by the credit. **A budget alert does not stop spending.** [`budget.bicep`](../infra/budget.bicep) only sends an e-mail. What stops the database is `AutoPause`.
 
-| Resource | Tier / Configuration | Free-Tier Rule & Caveat | Est. Monthly Cost |
-|---|---|---|---|
-| **Azure SQL Database** | Serverless `GP_S_Gen5_2`, `useFreeLimit: true`, `freeLimitExhaustionBehavior: 'AutoPause'`, `autoPauseDelay: 60` | Free offer includes **100,000 vCore-seconds/month + 32 GB storage** (one free DB per subscription). `AutoPause` stops the DB when the free limit is reached instead of billing overages (`BillOverUsage` is explicitly disabled). | **USD 0.00** |
-| **Azure Functions** | Linux Consumption (`Y1` Dynamic, Python 3.12, 1.5 GB) | Standard Consumption free grant (1,000,000 executions + 400,000 GB-s/month) plus Free Trial credit (`spendingLimit: On`). Note: Flex Consumption (`FC1`) requires Pay-As-You-Go and is blocked on Free Trial. Even without any free grant, 30 runs × 60 s × 1.5 GB ≈ 2,700 GB-s ≈ **USD 0.05/mo**. | **USD 0.00** |
-| **Storage Account** | `Standard_LRS` (`StorageV2`, required by Functions host & deployment zip) | Tiny package (<100 MB) + timer leases. | **USD 0.05 – 0.15** |
-| **Azure Key Vault** | Standard (1 secret: `lichess-token`, ~30 reads/month) | USD 0.03 per 10,000 secret operations. | **< USD 0.01** |
-| **Total estimated cost** | | | **~USD 0.06 – 0.50 / mo** *(0 NOK on Free Trial; ~1–6 NOK/mnd on Pay-As-You-Go; budget alert at 50 NOK)* |
-
-> **Important budget caveat:** `infra/budget.bicep` creates email alerts at 50% actual, 80% actual, and 100% forecasted monthly spend. **Azure Budget alerts do NOT stop spending automatically** — only `freeLimitExhaustionBehavior: 'AutoPause'` on Azure SQL actually pauses compute automatically. Always monitor alerts and verify subscription free-grant eligibility in the Azure Portal.
-
----
-
-## 4. Approval-Gated Deployment Steps (Verified Live in `swedencentral`)
+## Set it up
 
 ```powershell
 # 1. Sign in and verify subscription offer & free-grant eligibility
@@ -114,13 +107,11 @@ az functionapp deployment source config-zip `
   --timeout 600
 ```
 
-### Runtime Notes Verified in Production
+### Worth knowing
 - **Linux Managed Identity token acquisition (`chess_review/db.py`):** Azure Functions on Linux exposes Managed Identity via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` rather than VM IMDS (`169.254.169.254`). `SqlServerRepository.connect()` fetches an Entra ID token from `IDENTITY_ENDPOINT` (with transient retries) for `https://database.windows.net/` and passes it via `SQL_COPT_SS_ACCESS_TOKEN (1256)` to `mssql-python`, with automatic retries on transient `40613` and `TCP Provider: Timeout error [258]` Serverless auto-pause wakeups.
 - **Portable Stockfish binary:** Bundling `stockfish-linux-x86-64-universal` under `bin/stockfish` avoids CPU instruction mismatch (`SIGILL`) across Azure Functions Linux host hardware.
 
----
-
-## 5. One-Command Full Teardown (Delete Everything)
+## Delete everything
 
 To delete every Azure resource created for this project (SQL Server, SQL Database, Key Vault, Storage Account, and Function App) in one step — **do NOT run unless you want to permanently remove the cloud deployment**:
 

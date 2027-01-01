@@ -67,6 +67,10 @@ body {
   color: #cbd5e1;
 }
 
+.banner-subtitle a {
+  color: #ffffff;
+}
+
 .banner-stats {
   display: flex;
   align-items: center;

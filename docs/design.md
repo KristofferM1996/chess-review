@@ -4,115 +4,86 @@
 
 ## What it does
 
-For a configured Chess.com username, the pipeline:
-
-1. fetches monthly archives sequentially from the Chess.com Published Data API using `ETag` / `If-None-Match` (`304 Not Modified`) and transient-only retries (`429`/`5xx`, honoring `Retry-After`)
-2. validates each game with `python-chess`, cross-checking both sides' API result codes against the PGN `Result` header, move list, and duplicate URLs; unclear records are flagged with `needs_review = 1` and an explicit `review_reason`
-3. commits each archive's `last_fetched_at`, `ETag`, expected count, and games in a single T-SQL transaction
-4. analyzes unanalyzed lost games with Stockfish 19 (newest-first or via deterministic SHA-256 proportional stratified sampling across time classes, with optional parallel local workers) using both centipawn loss (`>= 200 cp`) and Lichess's winning-chances curve (`>= 15 pp` drop), recording game phase, remaining clock time, FEN before the mistake, and a multi-move principal variation
-5. publishes annotated chapters to a private Lichess study (`POST /api/study/{studyId}/import-pgn`, `study:write`) with the Chess.com URL embedded in `[Link]` and the root comment, oriented to the player's side, with the mistake comment and engine sideline
-6. persists upload state (`sending` → `sent`) before and after every Lichess `POST`, always reads existing chapters (`GET /api/study/{studyId}.pgn`, `study:read`) before posting or retrying after a lost response, waits at least 60 seconds after `HTTP 429`, rolls over across studies at the 64-chapter limit, and never deletes anything on Lichess
-7. reconciles SQL archive counts (`dbo.v_archive_reconciliation`) and `dbo.lichess_uploads` against live Lichess studies, logging fetched, analyzed, sent, review items, and discrepancies
-8. serves a clean privacy-filtered `report.*` star schema directly to Power BI Desktop
-
-Anything unclear is flagged for review. The program never guesses.
-
-## Architecture
+1. **Fetches my games** from Chess.com, one month at a time. A month that has not changed is skipped, and temporary errors are tried again.
+2. **Checks each game** with `python-chess`. The result from Chess.com must match the game file. Unclear games are set aside with a reason.
+3. **Saves** the games and the sync status for the month in one database transaction.
+4. **Analyses lost games** with Stockfish 19. It records the first big mistake, the phase of the game and the time left on the clock.
+5. **Sends the mistake to Lichess** as a chapter in a private study, with a comment and the better line.
+6. **Compares** the database with Chess.com and Lichess, and lists anything that does not match.
+7. **Prepares views for Power BI** without usernames, links or game files.
 
 ```mermaid
 flowchart LR
-    ChessCom["Chess.com API<br/>(Sequential + ETag 304)"] --> Pipeline["Python Pipeline<br/>(CLI locally / Azure Functions Timer 04:00 UTC)"]
-    KV["Azure Key Vault<br/>(RBAC · lichess-token)"] -. "Managed Identity" .-> Pipeline
-    Pipeline <--> SF["Stockfish 19 UCI<br/>(Win-chance + CP loss)"]
-    Pipeline -- "Atomic Archive Tx<br/>(ActiveDirectoryMsi · No SQL Passwords)" --> SQL["SQL Server LocalDB / Azure SQL<br/>dbo.* Operational + report.* Star Schema"]
-    Pipeline -- "2-Phase Outbox + Read-Back Reconcile" --> Lichess["Lichess Private Study<br/>(64-Chapter Rollover · No Deletes)"]
-    SQL -- "Privacy-Filtered Views<br/>(No Usernames / URLs / PGN)" --> PBI["Power BI PBIP<br/>(4 Pages · 57 DAX Measures)"]
-    SQL -- "Anonymized FEN Export<br/>(--export-puzzles)" --> Web["React + TypeScript Trainer<br/>(60 Stockfish 19 Puzzles)"]
+    ChessCom["Chess.com API"] --> Pipeline["Python<br/>on my PC or in Azure Functions"]
+    KV["Azure Key Vault<br/>Lichess token"] -. "Managed Identity" .-> Pipeline
+    Pipeline <--> SF["Stockfish 19"]
+    Pipeline --> SQL["SQL Server or Azure SQL<br/>dbo.* and report.*"]
+    Pipeline -- "check first, then send" --> Lichess["Private Lichess study"]
+    SQL -- "no usernames, links or PGN" --> PBI["Power BI<br/>4 pages, 57 DAX measures"]
+    SQL -- "60 anonymous positions" --> Web["Practice page<br/>React and TypeScript"]
 ```
 
 ## The problem
 
-Chess.com exposes a read-only archive API, while Lichess Studies offer interactive review boards with comments and engine sidelines. Connecting two real external systems cleanly — and turning raw history into honest analytics — requires solving concrete engineering and modeling problems:
-
-- Chess.com archives include unrated, aborted, or ambiguous games and rate-limit parallel calls.
-- Raw centipawn drops fire constantly inside already-decided positions (`+9 → +6.5` or `-6 → -9`), burying real turning points.
-- Lichess studies have a hard **64-chapter limit**, strict `HTTP 429` throttling, and **no idempotency key** on `POST /import-pgn` — a dropped response after Lichess creates a chapter must never produce a duplicate.
-- Chess BI easily misleads if rating scales are blended across time classes, if Oslo daylight saving time (`CET/CEST`) breaks session boundaries, or if openings are ranked by raw win rate on tiny samples instead of **impact (`Rate × Volume`)**.
+- Chess.com archives include unrated, aborted and unclear games, and limit how fast I can ask.
+- Stockfish reacts strongly to moves in games that are already decided, which hides the real turning points.
+- A Lichess study holds 64 chapters. Lichess has no way to say "this is the same request again", so a lost answer could give a duplicate.
+- Chess statistics mislead easily. Ratings from different time controls cannot be averaged, and a low score in an opening I rarely play matters little.
 
 ## Choices worth explaining
 
-**A lost Lichess response — or a fresh database — never creates a duplicate chapter.** `LichessClient.import_chapter()` never blindly retries `POST /import-pgn`. `publisher.py` always reads existing study chapters first and persists `upload_status = 'sending'` before posting; if a response is lost, it reads back `GET /api/study/{studyId}.pgn` and searches for the canonical Chess.com game URL before attempting another `POST`. This was proven live when the freshly created Azure SQL database automatically recovered the chapter previously uploaded from LocalDB without creating a duplicate.
+**A lost answer from Lichess does not create a duplicate.** The program saves `sending` in the database before it sends, and reads the study before it tries again. It looks for the link to the game. This was tested for real: a new and empty database in Azure found the chapter I had sent from my PC, and did not send it again. See [`publisher.py`](../chess_review/publisher.py).
 
-**The 64-chapter Lichess cap is handled defensively.** Exceeding 64 chapters can return either `HTTP 400` or `HTTP 200` with an empty `chapters` array. The publisher handles both shapes, tracks capacity in `dbo.lichess_studies`, rolls over across `LICHESS_STUDY_IDS`, or parks remaining items as `study_full`.
+**A full study is expected.** Above 64 chapters, Lichess answers either with an error, or with success and an empty list. The program handles both. It moves on to the next study, or waits if there is none.
 
-**Mistake detection combines centipawns with winning chances.** Using Lichess's logistic winning-chances curve alongside the `200 cp` threshold filters out meaningless swings inside already-decided positions.
+**A mistake must cost both pawns and winning chances.** The limits are two pawns (200 centipawns) and 15 percentage points, using the winning-chances formula from Lichess. This removes moves that did not matter because the game was already decided.
 
-**Games and `last_fetched_at` commit atomically.** If inserting a game fails mid-archive, SQL Server rolls back both `dbo.games` and `dbo.archive_sync`, so the next run retries that month rather than skipping it with `304 Not Modified`.
+**Games and sync status are saved together.** If one game fails, the whole month is rolled back and fetched again next time. Otherwise the month would be marked as done with games missing.
 
-**Linux Azure Functions Managed Identity + Serverless `AutoPause` wakeup.** On Linux App Service / Functions, Managed Identity is served via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` (not VM IMDS `169.254.169.254`), and a paused Serverless Azure SQL DB returns transient `40613` or `TCP Provider: Timeout error [258]` while resuming after `autoPauseDelay: 60`. `chess_review/db.py` acquires the Entra ID token directly from `IDENTITY_ENDPOINT`, injects it via `SQL_COPT_SS_ACCESS_TOKEN (1256)`, and retries wakeup errors automatically — zero SQL passwords, zero extra identity SDK bloat.
+**Azure SQL needs time to wake up.** The free database pauses when it is not used, and the first connection then fails. [`db.py`](../chess_review/db.py) tries again. It signs in with the identity of the app, so there is no database password.
 
-**Subscription preflight dictated `Y1` in `swedencentral` over `FC1` in `norwayeast`.** Checking `az account` and running `az deployment group validate` *before* provisioning revealed that `FreeTrial` (`spendingLimit: On`) blocks Flex Consumption (`FC1`) and assigns `Y1` quota `0` in `norwayeast`, while granting full `Y1` + Azure SQL Free Offer quota in adjacent `swedencentral`. Deploying there preserved the hard `spendingLimit: On` cap (`USD 0` spend) while keeping the upgrade path to `FC1` on Pay-As-You-Go documented in [docs/azure-architecture.md](azure-architecture.md).
+**Sweden instead of Norway.** I checked the subscription before creating anything. The free trial did not allow the service I needed in Norway East, but it did in Sweden Central. Using it kept the spending limit on. See [the Azure setup](azure-architecture.md).
 
-**All BI rules live in `report.*` T-SQL views and version-controlled PBIP.** UTC-to-Oslo conversion (`AT TIME ZONE 'Central European Standard Time'`) handles DST cleanly while computing >30-minute session gaps in UTC so clock shifts never distort sessions. Rating measures guard with `HASONEVALUE(time_class)`, opening tables prioritize by `Net Points vs. Elo = (Score − Elo) × Games`, and combo charts share an honest `38%–62%` secondary axis.
-
-**Zero secrets in code or Git.** `.gitignore` excludes `.env`, `notes/`, `tools/`, `*.pbix`, `*.abf`, and Power BI `.pbi/`/`TMDLScripts/` folders; CI tests validate PBIP layout/references, SQL views, and Bicep security/cost guardrails, and GitHub Actions compiles and lints both Bicep templates on every push.
+**The rules for the report live in SQL.** Time zones, sessions and opening groups are calculated in [the views](../power-bi/sql/), where they can be tested. Openings are ranked by points won or lost in total, not by the average. See [the data model](data-model.md).
 
 ## The first run in Azure
 
-Full architecture diagram, Stockfish-in-Azure hosting comparison, cost breakdown, approval-gated deployment commands, and one-line teardown live in [docs/azure-architecture.md](azure-architecture.md).
+The run took 3 minutes and 2 seconds.
 
-### Verified live cloud run (`swedencentral`, `FreeTrial` with `spendingLimit: On`)
-
-| Check | Live verified outcome |
+| Checked | Result |
 |---|---|
-| **Infrastructure as Code** | `infra/main.bicep` + `infra/budget.bicep` compiled, linted (`0` errors/warnings), validated via `what-if`, and deployed cleanly |
-| **Zero-secret authentication** | Key Vault reference `LICHESS_TOKEN` = `Resolved` via Managed Identity; Azure SQL `azureADOnlyAuthentication: true` connected via `IDENTITY_ENDPOINT` + `SQL_COPT_SS_ACCESS_TOKEN` (zero SQL passwords) |
-| **First end-to-end cloud run (`run_id = 1`)** | `status = completed` (`3m 02s` full initial backfill): `55` archives, `8,696` games inserted, `8,650` rated verified in `report.v_fact_games`, `2` Linux Stockfish 19 analyses, `1` existing Lichess chapter recovered with **zero duplicate POST** + `1` new chapter published, **`0` discrepancies** |
-| **Cost guardrails** | Azure SQL Serverless Free Offer with `useFreeLimit: true` + `freeLimitExhaustionBehavior: 'AutoPause'` (never `BillOverUsage`), subscription `spendingLimit: On` (`USD 0`), monthly budget email alert (`50 NOK`), and single-command `az group delete` teardown |
-| **Unattended schedule** | `daily_chess_review` (`0 0 4 * * *` UTC, `DAILY_LIMIT=2`) registered and actively collecting 3 consecutive automated runs |
+| Games | 8,696 games from 55 monthly archives. 8,650 rated games in the report view |
+| Stockfish | 2 games analysed |
+| Lichess | 1 existing chapter found again, 1 new chapter sent, no duplicates |
+| Differences between the systems | 0 |
+| Passwords | None in the code. The app reads the Lichess token from Key Vault |
+| Cost | Spending limit on, and the database pauses when the free amount is used |
+
+After this, the program was set to run every day at 04:00 UTC and analyse up to two games.
 
 ## The practice page
 
-**[Try the live Mistake Trainer on GitHub Pages →](https://kristofferm1996.github.io/chess-review/)**
+**[Find the better move in your browser](https://kristofferm1996.github.io/chess-review/)**
 
-Built in [`web/`](../web/) using **React 19, strict TypeScript, Vite, and `chess.js`** with the same deep-navy & slate visual system as the Power BI report. Positions are exported through an explicit privacy firewall (`python -m chess_review --export-puzzles web/public/puzzles.json --limit 60`) that validates every FEN, legal move, and multi-move Stockfish continuation with `python-chess` while stripping all usernames, URLs, and PGN headers.
+The page has 60 positions from games I lost. It tells you if you found Stockfish's move, the move I played, or another legal move. Afterwards you can compare the moves with arrows or play through the better line. It remembers your progress in the browser.
 
-![Interactive React + TypeScript mistake trainer](images/practice-trainer.png)
-
-- **Train on real blunders:** Recognizes three outcomes — Stockfish's best move (`Solved`), your actual game blunder (`crimson callout` with win-chance drop), or another legal move — with click-to-move, drag-and-drop, inline pawn promotion picker (`Q/R/B/N`), and live material balance indicator.
-- **Visual learning tools:** Evaluation bar, progressive 2-stage hints (pulsing piece highlight → solution reveal), **3-mode post-move inspection** (`Compare arrows` with teal best vs. crimson blunder, clickable SAN engine variation chips `5.Nh4` `5…h5`…, and `Play blunder` showing the live eval drop), keyboard shortcuts (`←/→`, `H`, `R`, `F`), phase/opening/time-class filters, and `localStorage` accuracy & streak tracking.
-
-Run locally:
-
-```powershell
-.\.venv\Scripts\python.exe -m chess_review --export-puzzles web\public\puzzles.json --limit 60
-cd web
-npm install
-npm run dev
-```
+The code is in [`web/`](../web/). The positions are exported without usernames, links or game files, and each one is checked with `python-chess`.
 
 ## Limits in detail
 
-- The Azure deployment passed its first live end-to-end cloud run (`0` discrepancies); the daily `04:00 UTC` timer is currently collecting its 3 consecutive unattended runs.
-- Linux Consumption (`Y1`) is supported by Microsoft until September 30, 2028; migrating to Flex Consumption (`FC1`) requires a Pay-As-You-Go subscription.
-- Chess.com Published Data API archives can lag 12–24 hours behind live play.
-- Chess.com and Lichess HTTP calls are strictly sequential to stay safely within API rate limits.
-- Stockfish analysis is CPU-bound; large historical samples (such as the 500-game Page 4 sample) are best run locally with `--workers`, while daily cloud runs stay capped via `DAILY_LIMIT`.
-- Bullet (`n = 25` in the 500-game sample) and Daily (`n = 10` overall) have small sample sizes and are explicitly marked as such rather than over-interpreted.
+- Chess.com can be 12 to 24 hours behind.
+- Linux Consumption, the Azure plan I use, is supported until 30 September 2028. The next plan needs a paid subscription.
+- Large analyses run on my PC, because Stockfish needs a lot of processor time.
+- Some groups are small: 25 bullet games in the sample of 500, and 10 daily games in total. They are marked as small in the report.
 
 ## Files
 
 | Path | Contents |
 |---|---|
-| [`chess_review/`](../chess_review/) | Core Python package (`chesscom_client`, `parser`, `analyzer`, `lichess_client`, `publisher`, `puzzles`, `db`, `models`, `sync`, `cli`, `config`, `sql_loader`) |
-| [`sql/`](../sql/) | Ordered T-SQL migrations (`schema/`), reconciliation/queue views (`views/`), and parameterized queries (`queries/`) |
-| [`power-bi/`](../power-bi/) | `report.*` star-schema SQL views (`sql/`), DAX measures (`dax/`), slate theme (`theme.json`), PBIP report (`chess-review.pbip`), and Norwegian build guide (`Oppskrift.md`) |
-| [`infra/`](../infra/) | Bicep templates (`main.bicep`, `budget.bicep`) and Managed Identity SQL grant script (`sql_grant_managed_identity.sql`) |
-| [`azure_function/`](../azure_function/) | Azure Functions Python v2 timer trigger (`function_app.py`, `host.json`, `requirements.txt`) |
-| [`web/`](../web/) | React 19 + strict TypeScript interactive mistake trainer (`src/`, `public/puzzles.json`, Vitest tests) |
-| [`docs/`](../docs/) | Data model & star schema ([`data-model.md`](data-model.md)), Azure architecture & cost estimate ([`azure-architecture.md`](azure-architecture.md)), and Power BI + web screenshots (`images/`) |
-| [`tests/`](../tests/) | `100` offline unit/PBIP/Bicep/puzzle/doc-sync tests plus opt-in LocalDB (`-m localdb`) and Stockfish (`-m stockfish`) integration suites |
-| [`.github/workflows/`](../.github/workflows/) | GitHub Actions CI ([`ci.yml`](../.github/workflows/ci.yml): Python 3.12/3.13, Bicep, React/TypeScript) and static GitHub Pages deploy ([`pages.yml`](../.github/workflows/pages.yml)) |
-| [`LICENSE`](../LICENSE) | MIT License |
-
-The code was written with AI coding agents.
+| [`chess_review/`](../chess_review/) | The Python program |
+| [`sql/`](../sql/) | Database tables, views and queries |
+| [`power-bi/`](../power-bi/) | The report, its SQL views and DAX measures, and [my build notes in Norwegian](../power-bi/Oppskrift.md) |
+| [`infra/`](../infra/) | Bicep templates for Azure |
+| [`azure_function/`](../azure_function/) | The daily run in Azure |
+| [`web/`](../web/) | The practice page |
+| [`tests/`](../tests/) | Python tests, including optional tests with a real database and Stockfish |

@@ -1,10 +1,10 @@
-# Data Model, Star Schema & Analytical Contract
+# The data model
 
-This project separates **operational storage (`dbo.*`)** from **analytics & Power BI reporting (`report.*`)** inside the same SQL Server / Azure SQL database. Every modeling, privacy, timezone, session, and classification rule lives in version-controlled T-SQL files (`sql/` and `power-bi/sql/`) rather than ad-hoc Power BI transforms.
+[Back to the project](../README.md)
 
----
+The database has two parts. `dbo.*` holds the games and the sync status. `report.*` holds the views Power BI reads. The rules for privacy, time zones, sessions and openings are written in SQL, in `sql/` and `power-bi/sql/`.
 
-## 1. Operational Schema (`dbo.*`)
+## The tables (`dbo.*`)
 
 ```mermaid
 erDiagram
@@ -84,9 +84,7 @@ erDiagram
 - **Two-phase outbox (`dbo.lichess_uploads`):** Writes `upload_status = 'sending'` *before* `POST /api/study/{id}/import-pgn` and `sent` after confirmation. If a response is dropped, `publisher.py` reads the study back (`GET /api/study/{id}.pgn`) and matches the embedded Chess.com URL before ever sending a second `POST`.
 - **Reconciliation (`dbo.v_archive_reconciliation` & `dbo.sync_runs`):** Every run compares stored counts against expected archive counts and live Lichess study chapters, logging `discrepancy_count` and raising an error if non-zero.
 
----
-
-## 2. Power BI Star Schema (`report.*`)
+## The star schema for Power BI (`report.*`)
 
 ```mermaid
 erDiagram
@@ -144,29 +142,25 @@ erDiagram
     v_dim_time_class ||--o{ v_fact_games : "time_class_key (1:*)"
 ```
 
----
+## What Power BI can see
 
-## 3. Privacy Firewall (`dbo.*` → `report.*`)
+Power BI only reads the `report.*` views, never `dbo.games`.
 
-Power BI connects **only** to `report.*` views — never directly to `dbo.games`.
-
-| Field category | Stored in `dbo.games` | Exposed in `report.*` / Power BI |
+| Information | Stored in `dbo.games` | Visible in `report.*` and Power BI |
 |---|---|---|
-| Player & opponent usernames | Yes (for parsing & validation) | **Stripped** |
-| Chess.com game URLs & archive URLs | Yes (idempotency & reconciliation key) | **Stripped** |
-| Raw PGN move text & review notes | Yes (Stockfish & Lichess export) | **Stripped** |
-| Ratings, Elo expectation, ECO family, Oslo timestamps, session buckets, Stockfish phase & clock | Yes | **Exposed** |
+| Player & opponent usernames | Yes, to check the games | No |
+| Chess.com game URLs & archive URLs | Yes, to avoid duplicates | No |
+| Raw PGN move text & review notes | Yes, for Stockfish and Lichess | No |
+| Ratings, Elo expectation, ECO family, Oslo timestamps, session buckets, Stockfish phase & clock | Yes | Yes |
 
----
+## Rules for the numbers
 
-## 4. Analytical Definitions & Guardrails
-
-| Rule | Implementation | Why it matters |
+| Rule | How | Why |
 |---|---|---|
-| **Inclusion scope** | `is_report_included = 1` requires `rules = 'chess'`, `rated = 1`, `needs_review = 0` (`8,650` of `8,696`; `46` excluded rows surfaced transparently in `v_data_quality`). | Prevents aborted, unrated, or ambiguous games from distorting performance metrics while remaining 100% auditable. |
-| **Non-blended ratings** | `Latest Rating`, `Peak Rating`, and `Avg Rating` guard with `HASONEVALUE(time_class)`. | Rapid, Blitz, Bullet, and Daily have completely separate Elo pools — averaging them together is meaningless. |
-| **Elo expectation & Net Points** | `expected_score_elo = 1 / (1 + 10^(-(player_rating - opponent_rating)/400))`; `Net Points = (Actual - Elo) * Games`. | Controls for opponent strength and prevents tiny 50-game samples from ranking above 800-game leaks. Chess.com gives the ratings **after** each game, so the gaps are about 5% too small for the largest openings. The order of them stays the same. |
-| **DST-safe Oslo sessions** | Timestamps convert to `Central European Standard Time` (`CET/CEST`) for hour-of-day charts, while `> 30 min` session breaks are calculated in **UTC**. | Spring/autumn clock transitions never split or merge play sessions artificially. |
-| **Honest combo-chart scale** | All 4 `When I play` combo charts pin secondary `Score %` axes to a shared `38%–62%` band. | Prevents a 1 pp difference from looking like a dramatic cliff. |
-| **Stratified Stockfish sample** | `sql/queries/get_games_pending_analysis_stratified.sql` hashes `game_url` with `SHA2_256` per time class to draw a reproducible `n = 500` proportional sample of `4,226` rated losses (`±4.1 pp` at 95% CI). | Eliminates recency bias and allows unbiased comparison across Rapid, Blitz, and Bullet (with `Bullet n = 25` explicitly marked small). |
-| **Lichess winning-chances filter** | `win_chance(cp) = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)`; flags first move with `>= 200 cp` loss **and** `>= 15 pp` win-chance drop. | Ignores irrelevant centipawn noise inside already-won (`+9 → +6.5`) or already-lost (`-6 → -9`) positions. |
+| **Which games count** | `is_report_included = 1` means standard chess, rated, and not set aside for review. That is 8,650 of 8,696 games. The other 46 are shown in `v_data_quality` | Aborted and unclear games would change the results |
+| **Ratings are never mixed** | The rating measures use `HASONEVALUE(time_class)` | Rapid, blitz, bullet and daily have separate ratings |
+| **Opponent strength counts** | `expected_score_elo = 1 / (1 + 10^(-(player_rating - opponent_rating)/400))`, and `Net Points = (Actual - Elo) * Games` | An opening I play often matters more than one I rarely play. Chess.com gives the ratings **after** each game, so the gaps are about 5% too small for the largest openings. The order of them stays the same |
+| **Summer time** | Hours are shown in Oslo time. A session ends after a break of more than 30 minutes, calculated in UTC | Changing the clock does not split or join sessions |
+| **Same scale** | All four charts on "When I play" use 38% to 62% | A difference of one point should not look large |
+| **A fair sample** | 500 of 4,226 rated losses, drawn in proportion to each time control with `SHA2_256`. The margin of error is ±4.1 points | The newest games would not represent all of them. Bullet has only 25 games, and is marked as small |
+| **What a mistake is** | The first move that loses at least 200 centipawns **and** 15 points of winning chance, where `win_chance(cp) = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)` | Moves in games that were already won or lost do not count |
