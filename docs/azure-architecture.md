@@ -8,7 +8,7 @@ Chess Review runs every day at 04:00 UTC in Azure. It uses these services, creat
 - **Azure SQL Database** (serverless, free offer) has the same tables and views as the database on my PC.
 - **Azure Key Vault** stores the Lichess token.
 - **Application Insights** keeps the logs for 30 days, and can send an e-mail when a run fails.
-- **Managed Identity** lets the app use the database and Key Vault without a password.
+- **Managed Identity** lets the app use the database, the storage account and Key Vault without passwords or keys.
 
 It runs in Sweden Central, on a free trial with the spending limit on. [The first run](design.md#the-first-run-in-azure) took about three minutes and found no differences between the systems.
 
@@ -105,18 +105,21 @@ az keyvault secret set `
 #    as Entra ID admin. Then build the package with the Linux version of Stockfish, and deploy it:
 .\.venv\Scripts\python.exe scripts\build_function_zip.py <path-to-stockfish-linux-x86-64-universal>
 
-az functionapp deployment source config-zip `
+az storage blob upload --auth-mode login --overwrite `
+  --account-name "<deployed-storage-account-name>" `
+  --container-name function-packages `
+  --name chess-review-function.zip `
+  --file chess-review-function.zip
+
+az functionapp restart `
   --resource-group <your-resource-group> `
-  --name "<deployed-function-app-name>" `
-  --src chess-review-function.zip `
-  --build-remote true `
-  --timeout 600
+  --name "<deployed-function-app-name>"
 ```
 
 ### Worth knowing
 - **Logs:** Application Insights keeps the logs for 30 days, with a limit of 0.1 GB a day.
 - **E-mail when a run fails:** add `alertEmail="<your-email>"` in step 4.
-- **Storage without a key:** the storage account for Azure Functions is the only part that uses a key. `passwordlessStorage=true` replaces it with the identity of the app. I have not tested this with this hosting plan, so it is off by default.
+- **Storage without a key:** keys are turned off for the storage account. The app reads its package and keeps its state there with its own identity. Azure's own build step needs the key on this hosting plan, so the package script includes the Python packages for Linux instead.
 - **Linux Managed Identity token acquisition (`chess_review/db.py`):** Azure Functions on Linux exposes Managed Identity via `IDENTITY_ENDPOINT` + `IDENTITY_HEADER` rather than VM IMDS (`169.254.169.254`). `SqlServerRepository.connect()` fetches an Entra ID token from `IDENTITY_ENDPOINT` (with transient retries) for `https://database.windows.net/` and passes it via `SQL_COPT_SS_ACCESS_TOKEN (1256)` to `mssql-python`, with automatic retries on transient `40613` and `TCP Provider: Timeout error [258]` Serverless auto-pause wakeups.
 - **Portable Stockfish binary:** Bundling `stockfish-linux-x86-64-universal` under `bin/stockfish` avoids CPU instruction mismatch (`SIGILL`) across Azure Functions Linux host hardware.
 

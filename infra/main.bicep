@@ -31,9 +31,6 @@ param dailyLimit int = 10
 @description('Optional developer client IPv4 address for initial schema setup (leave empty to skip).')
 param developerClientIp string = ''
 
-@description('Use the managed identity instead of a key for the Functions storage account. Not tested together with zip deploy and remote build on Linux Consumption.')
-param passwordlessStorage bool = false
-
 @description('E-mail address for an alert when a run fails (leave empty for no alert).')
 param alertEmail string = ''
 
@@ -48,6 +45,7 @@ var insightsName = 'appi-${prefix}-${environmentSuffix}'
 
 // Built-in Azure RBAC role definition IDs
 var roleKeyVaultSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
+var roleStorageBlobDataContributor = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 var roleKeyVaultSecretsOfficer = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 // Blob Data Owner, Queue Data Contributor and Table Data Contributor
 var storageRoles = [
@@ -55,20 +53,6 @@ var storageRoles = [
   '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
   '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
 ]
-
-var storageSettings = passwordlessStorage
-  ? [
-      {
-        name: 'AzureWebJobsStorage__accountName'
-        value: storageAccount.name
-      }
-    ]
-  : [
-      {
-        name: 'AzureWebJobsStorage'
-        value: 'DefaultEndpointsProtocol=https;AccountName=${storageAccount.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storageAccount.listKeys().keys[0].value}'
-      }
-    ]
 
 // 1. Storage Account for Azure Functions Linux Consumption (Y1) host state and timer leases
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
@@ -82,8 +66,19 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
     allowBlobPublicAccess: false
-    allowSharedKeyAccess: !passwordlessStorage
+    allowSharedKeyAccess: false
   }
+}
+
+// The app reads its package from here with its own identity
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: storageAccount
+  name: 'default'
+}
+
+resource packageContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'function-packages'
 }
 
 // 2. Azure Key Vault (RBAC-only; the project owner adds the `lichess-token` secret manually)
@@ -263,7 +258,19 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
       linuxFxVersion: 'Python|3.12'
       minTlsVersion: '1.2'
       ftpsState: 'Disabled'
-      appSettings: concat(storageSettings, [
+      appSettings: [
+        {
+          name: 'AzureWebJobsStorage__accountName'
+          value: storageAccount.name
+        }
+        {
+          name: 'WEBSITE_RUN_FROM_PACKAGE'
+          value: '${storageAccount.properties.primaryEndpoints.blob}${packageContainer.name}/chess-review-function.zip'
+        }
+        {
+          name: 'WEBSITE_RUN_FROM_PACKAGE_BLOB_MI_RESOURCE_ID'
+          value: 'SystemAssigned'
+        }
         {
           name: 'FUNCTIONS_EXTENSION_VERSION'
           value: '~4'
@@ -271,14 +278,6 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         {
           name: 'FUNCTIONS_WORKER_RUNTIME'
           value: 'python'
-        }
-        {
-          name: 'ENABLE_ORYX_BUILD'
-          value: 'true'
-        }
-        {
-          name: 'SCM_DO_BUILD_DURING_DEPLOYMENT'
-          value: 'true'
         }
         {
           name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
@@ -312,7 +311,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           name: 'DAILY_LIMIT'
           value: string(dailyLimit)
         }
-      ])
+      ]
     }
   }
 }
@@ -329,7 +328,7 @@ resource kvSecretsUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' 
 }
 
 resource storageRoleAssignments 'Microsoft.Authorization/roleAssignments@2022-04-01' = [
-  for role in storageRoles: if (passwordlessStorage) {
+  for role in storageRoles: {
     name: guid(storageAccount.id, functionApp.id, role)
     scope: storageAccount
     properties: {
@@ -339,6 +338,17 @@ resource storageRoleAssignments 'Microsoft.Authorization/roleAssignments@2022-04
     }
   }
 ]
+
+// Allow the human owner to upload the package without a key
+resource ownerPackageRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storageAccount.id, sqlAdminObjectId, roleStorageBlobDataContributor)
+  scope: storageAccount
+  properties: {
+    principalId: sqlAdminObjectId
+    principalType: 'User'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleStorageBlobDataContributor)
+  }
+}
 
 // Allow the human owner to add/rotate the `lichess-token` secret in this RBAC-only Key Vault
 resource kvAdminSecretsOfficerRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

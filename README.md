@@ -46,7 +46,7 @@ It runs on my PC, or every night in Azure.
 
 - **No duplicates on Lichess.** If the answer gets lost, I cannot know if the mistake was saved. The program therefore reads what is already there before it sends anything again.
 - **Not every bad move matters.** A weak move in a game that is already lost changes little. The program looks at how much the chance of winning falls, not only at the engine's score.
-- **No database password in Azure.** The program signs in with its own Azure identity, and the Lichess key is in Key Vault.
+- **No passwords or storage keys in the settings.** In Azure, the program uses its own identity for the database, the storage and Key Vault, where the Lichess key is.
 - **Openings are compared with the same colour.** White scores better than Black in chess. Without this, every opening with Black would look too bad.
 - **Openings are ranked by total cost.** A bad result in a rare opening costs less than a small weakness in one I meet all the time.
 - **My opponents are left out.** Their names, the game links and the full games never reach Power BI or the practice page.

@@ -438,6 +438,8 @@ def test_bicep_templates_enforce_free_tier_autopause_passwordless_sql_and_privac
     assert "azureADOnlyAuthentication: true" in main_bicep
     assert "enableRbacAuthorization: true" in main_bicep
     assert "allowBlobPublicAccess: false" in main_bicep
+    assert "allowSharedKeyAccess: false" in main_bicep
+    assert "listKeys()" not in main_bicep
     assert "Authentication=ActiveDirectoryMsi;" in main_bicep
     assert "@Microsoft.KeyVault(SecretUri=" in main_bicep
     assert "administratorLoginPassword" not in main_bicep
